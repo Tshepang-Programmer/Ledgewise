@@ -13,4 +13,4 @@ class Settings(BaseSettings):
     jwt_secret: str
 
 
-settings = Settings()
+settings = Settings()  # type: ignore[call-arg]
