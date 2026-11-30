@@ -11,6 +11,6 @@ class Settings(BaseSettings):
 
     database_url: str
     jwt_secret: str
-
+    test_database_url: str | None = None
 
 settings = Settings()  # type: ignore[call-arg]
