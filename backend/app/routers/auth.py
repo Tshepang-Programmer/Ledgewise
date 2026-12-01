@@ -1,12 +1,19 @@
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models.user import User
+from app.schemas.auth import Token
 from app.schemas.user import UserCreate, UserRead
-from app.security import hash_password
+from app.security import (
+    DUMMY_HASH,
+    create_access_token,
+    hash_password,
+    verify_password,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -29,3 +36,24 @@ def register(payload: UserCreate, db: Session = Depends(get_db)) -> User:
 
     db.refresh(new_user)
     return new_user
+
+
+@router.post("/login", response_model=Token)
+def login(
+    form: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)
+) -> Token:
+    user = db.scalar(select(User).where(User.email == form.username.lower()))
+
+    # Verify against a dummy hash when the user doesn't exist, so response time
+    # doesn't reveal which emails are registered.
+    password_ok = verify_password(
+        form.password, user.hashed_password if user else DUMMY_HASH
+    )
+    if user is None or not password_ok or not user.is_active:
+        raise HTTPException(
+            status_code=401,
+            detail="Incorrect email or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    return Token(access_token=create_access_token(str(user.id)))

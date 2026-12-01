@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     database_url: str
     jwt_secret: str
     test_database_url: str | None = None
+    access_token_expire_minutes: int = 30
 
 
 settings = Settings()  # type: ignore[call-arg]
