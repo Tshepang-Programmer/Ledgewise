@@ -1,23 +1,55 @@
-// frontend/src/App.tsx
 import { useEffect, useState } from "react";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8000";
+import { clearToken, getMe, getToken, type User } from "./api";
+import CardLayout from "./components/CardLayout";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+
+type View = "login" | "register";
 
 function App() {
-  const [status, setStatus] = useState<string>("loading...");
+  const [user, setUser] = useState<User | null>(null);
+  const [checking, setChecking] = useState<boolean>(() => getToken() !== null);
+  const [view, setView] = useState<View>("login");
 
+  // On page load, if we have a stored token, find out who it belongs to.
   useEffect(() => {
-    fetch(`${API_URL}/health`)
-      .then((res) => res.json())
-      .then((data: { status: string }) => setStatus(data.status))
-      .catch(() => setStatus("API unreachable"));
+    if (!getToken()) return;
+    getMe()
+      .then(setUser)
+      .catch(clearToken)
+      .finally(() => setChecking(false));
   }, []);
 
-  return (
-    <main>
-      <h1>Ledgewise</h1>
-      <p>API status: {status}</p>
-    </main>
+  function handleLoggedIn() {
+    getMe().then(setUser).catch(clearToken);
+  }
+
+  function handleLogout() {
+    clearToken();
+    setUser(null);
+    setView("login");
+  }
+
+  if (checking) {
+    return null;
+  }
+
+  // Temporary placeholder until the real app shell arrives in Phase 2.
+  if (user) {
+    return (
+      <CardLayout title="You're signed in" description={`Logged in as ${user.email}`}>
+        <button className="button" type="button" onClick={handleLogout}>
+          Log out
+        </button>
+      </CardLayout>
+    );
+  }
+
+  return view === "login" ? (
+    <LoginPage onLoggedIn={handleLoggedIn} onSwitch={() => setView("register")} />
+  ) : (
+    <RegisterPage onRegistered={() => setView("login")} onSwitch={() => setView("login")} />
   );
 }
 

@@ -1,0 +1,40 @@
+.card-page {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  background: var(--color-backdrop);
+}
+
+.card-shell {
+  width: min(100%, 440px);
+}
+
+.card {
+  padding: clamp(24px, 6vw, 40px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.card-title {
+  margin: 28px 0 8px;
+  font-size: clamp(26px, 6vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.card-description {
+  margin: 0 0 28px;
+  color: var(--color-text-secondary);
+}
+
+.card-footer {
+  margin: 24px 0 0;
+  color: var(--color-text-secondary);
+  text-align: center;
+  font-size: 14px;
+}
