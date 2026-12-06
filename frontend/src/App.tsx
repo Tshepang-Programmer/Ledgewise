@@ -1,56 +1,64 @@
-import { useEffect, useState } from "react";
+//frontend/src/App.tsx
+import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 
-import { clearToken, getMe, getToken, type User } from "./api";
+import { useAuth } from "./auth/AuthContext";
 import CardLayout from "./components/CardLayout";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/RegisterPage";
 
-type View = "login" | "register";
+// Only logged-in users get past this. Everyone else goes to /login.
+function RequireAuth() {
+  const { status } = useAuth();
+  if (status === "loading") return null;
+  return status === "authenticated" ? <Outlet /> : <Navigate to="/login" replace />;
+}
 
-function App() {
-  const [user, setUser] = useState<User | null>(null);
-  const [checking, setChecking] = useState<boolean>(() => getToken() !== null);
-  const [view, setView] = useState<View>("login");
+// Only logged-out users get past this. Logged-in users go to the app.
+function PublicOnly() {
+  const { status } = useAuth();
+  if (status === "loading") return null;
+  return status === "authenticated" ? <Navigate to="/" replace /> : <Outlet />;
+}
 
-  // On page load, if we have a stored token, find out who it belongs to.
-  useEffect(() => {
-    if (!getToken()) return;
-    getMe()
-      .then(setUser)
-      .catch(clearToken)
-      .finally(() => setChecking(false));
-  }, []);
-
-  function handleLoggedIn() {
-    getMe().then(setUser).catch(clearToken);
-  }
-
-  function handleLogout() {
-    clearToken();
-    setUser(null);
-    setView("login");
-  }
-
-  if (checking) {
-    return null;
-  }
-
-  // Temporary placeholder until the real app shell arrives in Phase 2.
-  if (user) {
-    return (
-      <CardLayout title="You're signed in" description={`Logged in as ${user.email}`}>
-        <button className="button" type="button" onClick={handleLogout}>
-          Log out
-        </button>
-      </CardLayout>
-    );
-  }
-
-  return view === "login" ? (
-    <LoginPage onLoggedIn={handleLoggedIn} onSwitch={() => setView("register")} />
-  ) : (
-    <RegisterPage onRegistered={() => setView("login")} onSwitch={() => setView("login")} />
+function LoginRoute() {
+  const { refreshUser } = useAuth();
+  const navigate = useNavigate();
+  // Once refreshUser makes us "authenticated", PublicOnly redirects to "/".
+  return (
+    <LoginPage onLoggedIn={() => void refreshUser()} onSwitch={() => navigate("/register")} />
   );
 }
 
-export default App;
+function RegisterRoute() {
+  const navigate = useNavigate();
+  return (
+    <RegisterPage onRegistered={() => navigate("/login")} onSwitch={() => navigate("/login")} />
+  );
+}
+
+// Temporary until the real shell is built in the next step.
+function SignedInPlaceholder() {
+  const { user, logout } = useAuth();
+  return (
+    <CardLayout title="You're signed in" description={`Logged in as ${user?.email}`}>
+      <button className="button" type="button" onClick={logout}>
+        Log out
+      </button>
+    </CardLayout>
+  );
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route element={<PublicOnly />}>
+        <Route path="/login" element={<LoginRoute />} />
+        <Route path="/register" element={<RegisterRoute />} />
+      </Route>
+      <Route element={<RequireAuth />}>
+        <Route path="/" element={<SignedInPlaceholder />} />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
