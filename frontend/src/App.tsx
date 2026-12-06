@@ -2,9 +2,13 @@
 import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 
 import { useAuth } from "./auth/AuthContext";
-import CardLayout from "./components/CardLayout";
+import AppShell from "./components/AppShell";
+import { NAV_ITEMS, SETTINGS_ITEM } from "./nav";
 import LoginPage from "./pages/LoginPage";
+import PlaceholderPage from "./pages/PlaceholderPage";
 import RegisterPage from "./pages/RegisterPage";
+
+const PAGES = [...NAV_ITEMS, SETTINGS_ITEM];
 
 // Only logged-in users get past this. Everyone else goes to /login.
 function RequireAuth() {
@@ -23,7 +27,6 @@ function PublicOnly() {
 function LoginRoute() {
   const { refreshUser } = useAuth();
   const navigate = useNavigate();
-  // Once refreshUser makes us "authenticated", PublicOnly redirects to "/".
   return (
     <LoginPage onLoggedIn={() => void refreshUser()} onSwitch={() => navigate("/register")} />
   );
@@ -36,18 +39,6 @@ function RegisterRoute() {
   );
 }
 
-// Temporary until the real shell is built in the next step.
-function SignedInPlaceholder() {
-  const { user, logout } = useAuth();
-  return (
-    <CardLayout title="You're signed in" description={`Logged in as ${user?.email}`}>
-      <button className="button" type="button" onClick={logout}>
-        Log out
-      </button>
-    </CardLayout>
-  );
-}
-
 export default function App() {
   return (
     <Routes>
@@ -55,9 +46,20 @@ export default function App() {
         <Route path="/login" element={<LoginRoute />} />
         <Route path="/register" element={<RegisterRoute />} />
       </Route>
+
       <Route element={<RequireAuth />}>
-        <Route path="/" element={<SignedInPlaceholder />} />
+        <Route element={<AppShell />}>
+          <Route index element={<Navigate to="/categories" replace />} />
+          {PAGES.map((page) => (
+            <Route
+              key={page.path}
+              path={page.path}
+              element={<PlaceholderPage title={page.label} description={page.description} />}
+            />
+          ))}
+        </Route>
       </Route>
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );
