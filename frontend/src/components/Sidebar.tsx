@@ -1,16 +1,22 @@
+//frontend/src/components/Sidebar.tsx
 import { NavLink } from "react-router-dom";
 
-import { useAuth } from "../auth/AuthContext";
 import { NAV_ITEMS, SETTINGS_ITEM, type NavItem } from "../nav";
+import AccountMenu from "./AccountMenu";
 import Icon from "./Icon";
 import Logo from "./Logo";
 import "./Sidebar.css";
-import ThemeSelector from "./ThemeSelector";
 
-function SidebarLink({ item }: { item: NavItem }) {
+type SidebarProps = {
+  onNavigate?: () => void; // called when a link is clicked (the drawer uses it to close)
+  onClose?: () => void; // when given, a close button is shown (the drawer only)
+};
+
+function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
   return (
     <NavLink
       to={item.path}
+      onClick={onNavigate}
       className={({ isActive }) => (isActive ? "nav-link nav-link--active" : "nav-link")}
     >
       <Icon name={item.icon} />
@@ -19,38 +25,37 @@ function SidebarLink({ item }: { item: NavItem }) {
   );
 }
 
-export default function Sidebar() {
-  const { user, logout } = useAuth();
-  const initial = user?.email.charAt(0).toUpperCase() ?? "?";
-
+export default function Sidebar({ onNavigate, onClose }: SidebarProps) {
   return (
     <aside className="sidebar">
-      <div className="sidebar-brand">
-        <Logo />
-        <span className="sidebar-workspace">Personal</span>
+      <div className="sidebar-header">
+        <div className="sidebar-brand">
+          <Logo />
+          <span className="sidebar-workspace">Personal</span>
+        </div>
+        {onClose && (
+          <button
+            className="sidebar-close"
+            type="button"
+            aria-label="Close navigation"
+            onClick={onClose}
+          >
+            <Icon name="close" size={20} />
+          </button>
+        )}
       </div>
 
       <nav aria-label="Main" className="sidebar-section">
         {NAV_ITEMS.map((item) => (
-          <SidebarLink key={item.path} item={item} />
+          <SidebarLink key={item.path} item={item} onNavigate={onNavigate} />
         ))}
       </nav>
 
       <div className="sidebar-footer">
         <nav aria-label="Secondary" className="sidebar-section">
-          <SidebarLink item={SETTINGS_ITEM} />
+          <SidebarLink item={SETTINGS_ITEM} onNavigate={onNavigate} />
         </nav>
-        <ThemeSelector />
-        <div className="account">
-          <span className="account-avatar" aria-hidden="true">
-            {initial}
-          </span>
-          <span className="account-email">{user?.email}</span>
-        </div>
-        <button className="nav-link" type="button" onClick={logout}>
-          <Icon name="logout" />
-          <span>Log out</span>
-        </button>
+        <AccountMenu />
       </div>
     </aside>
   );

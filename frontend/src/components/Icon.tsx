@@ -8,6 +8,9 @@ const ICON_PATHS = {
   analytics: "M18 20V10 M12 20V4 M6 20v-6",
   settings: "M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6",
   logout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9",
+  chevronUp: "M18 15l-6-6-6 6",
+  menu: "M3 6h18 M3 12h18 M3 18h18",
+  close: "M18 6L6 18 M6 6l12 12",
 } as const;
 
 export type IconName = keyof typeof ICON_PATHS;

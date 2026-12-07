@@ -1,3 +1,4 @@
+/*  frontend/src/components/AppShell.css */
 .app-shell {
   display: grid;
   grid-template-columns: 260px minmax(0, 1fr);
@@ -31,8 +32,86 @@
   top: 16px;
 }
 
+/* The top bar only exists on small screens. */
+.app-topbar {
+  display: none;
+}
+
+.topbar-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.topbar-button:hover {
+  background: color-mix(in srgb, var(--color-text-primary) 6%, transparent);
+}
+
+.topbar-button:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* The drawer: a modal <dialog> pinned to the left edge. */
+.drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(300px, 86vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--color-sidebar);
+  color: var(--color-text-primary);
+}
+
+.drawer[open] {
+  animation: drawer-in 200ms ease-out;
+}
+
+.drawer::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer[open] {
+    animation: none;
+  }
+}
+
 @media (max-width: 860px) {
   .app-shell {
     grid-template-columns: 1fr;
+  }
+
+  .app-nav-desktop {
+    display: none;
+  }
+
+  .app-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    background: var(--color-sidebar);
+    border-bottom: 1px solid var(--color-border);
   }
 }
