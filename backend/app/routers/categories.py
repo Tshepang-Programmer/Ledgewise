@@ -13,6 +13,14 @@ router = APIRouter(prefix="/categories", tags=["categories"])
 DUPLICATE_DETAIL = "A category with that name already exists in this section"
 
 
+def get_owned_category(db: Session, user: User, category_id: int) -> Category:
+    """The category if it is the user's own; otherwise 404 (D7)."""
+    category = category_service.get_category(db, user.id, category_id)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+    return category
+
+
 @router.get("", response_model=list[CategoryRead])
 def list_categories(
     db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
@@ -43,9 +51,7 @@ def rename_category(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> Category:
-    category = category_service.get_category(db, current_user.id, category_id)
-    if category is None:
-        raise HTTPException(status_code=404, detail="Category not found")
+    category = get_owned_category(db, current_user, category_id)
 
     try:
         category_service.rename_category(db, category, payload)
@@ -55,3 +61,48 @@ def rename_category(
     db.commit()
     db.refresh(category)
     return category
+
+
+@router.post("/{category_id}/archive", response_model=CategoryRead)
+def archive_category(
+    category_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Category:
+    category = get_owned_category(db, current_user, category_id)
+    category_service.archive_category(db, category)
+    db.commit()
+    db.refresh(category)
+    return category
+
+
+@router.post("/{category_id}/restore", response_model=CategoryRead)
+def restore_category(
+    category_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> Category:
+    category = get_owned_category(db, current_user, category_id)
+    try:
+        category_service.restore_category(db, category)
+    except category_service.CategoryConflictError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
+
+    db.commit()
+    db.refresh(category)
+    return category
+
+
+@router.delete("/{category_id}", status_code=204)
+def delete_category(
+    category_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    category = get_owned_category(db, current_user, category_id)
+    try:
+        category_service.delete_category(db, category)
+    except category_service.CategoryConflictError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
+
+    db.commit()

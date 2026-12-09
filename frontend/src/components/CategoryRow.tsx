@@ -1,36 +1,63 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
-import { ApiError, type Category } from "../api";
+import type { Category } from "../api";
+import { errorMessage } from "../errors";
 import CategoryIcon from "./CategoryIcon";
 
 type CategoryRowProps = {
   category: Category;
   onRename: (id: number, name: string) => Promise<void>;
+  onArchive: (category: Category) => Promise<void>;
+  onRestore: (category: Category) => Promise<void>;
+  onDelete: (category: Category) => Promise<void>;
 };
 
-export default function CategoryRow({ category, onRename }: CategoryRowProps) {
-  const [editing, setEditing] = useState(false);
+type Mode = "view" | "edit" | "confirm-delete";
+
+export default function CategoryRow({
+  category,
+  onRename,
+  onArchive,
+  onRestore,
+  onDelete,
+}: CategoryRowProps) {
+  const [mode, setMode] = useState<Mode>("view");
   const [draft, setDraft] = useState(category.name);
   const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (editing) inputRef.current?.select();
-  }, [editing]);
+    if (mode === "edit") inputRef.current?.select();
+  }, [mode]);
+
+  // Runs one action, shows the API's message if it fails, and reports success.
+  async function run(action: () => Promise<void>, fallback: string): Promise<boolean> {
+    setBusy(true);
+    setError("");
+    try {
+      await action();
+      return true;
+    } catch (requestError) {
+      setError(errorMessage(requestError, fallback));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function startEditing() {
     setDraft(category.name);
     setError("");
-    setEditing(true);
+    setMode("edit");
   }
 
-  function cancel() {
-    setEditing(false);
+  function backToView() {
+    setMode("view");
     setError("");
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleRename(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = draft.trim();
 
@@ -39,70 +66,119 @@ export default function CategoryRow({ category, onRename }: CategoryRowProps) {
       return;
     }
     if (name === category.name) {
-      cancel();
+      backToView();
       return;
     }
 
-    setSaving(true);
-    setError("");
-    try {
-      await onRename(category.id, name);
-      setEditing(false);
-    } catch (requestError) {
-      setError(
-        requestError instanceof ApiError
-          ? requestError.message
-          : "Could not save. Please try again.",
-      );
-    } finally {
-      setSaving(false);
-    }
+    const saved = await run(() => onRename(category.id, name), "Could not save. Please try again.");
+    if (saved) setMode("view");
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Escape") cancel();
+    if (event.key === "Escape") backToView();
   }
 
   return (
-    <li className="cat-row">
+    <li className="cat-row" data-archived={category.is_archived}>
       <CategoryIcon icon={category.icon} colour={category.colour} />
 
-      {editing ? (
-        <form className="cat-edit" onSubmit={handleSubmit}>
+      {mode === "edit" && (
+        <form className="cat-edit" onSubmit={handleRename}>
           <input
             ref={inputRef}
             className="cat-input"
             aria-label={`New name for ${category.name}`}
             value={draft}
             maxLength={100}
-            disabled={saving}
+            disabled={busy}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={handleKeyDown}
           />
-          <button className="cat-button" type="submit" disabled={saving}>
-            {saving ? "Saving…" : "Save"}
+          <button className="cat-button" type="submit" disabled={busy}>
+            {busy ? "Saving…" : "Save"}
           </button>
-          <button className="cat-button cat-button-quiet" type="button" onClick={cancel}>
+          <button className="cat-button cat-button-quiet" type="button" onClick={backToView}>
             Cancel
           </button>
-          {error && (
-            <p className="cat-error" role="alert">
-              {error}
-            </p>
-          )}
         </form>
-      ) : (
+      )}
+
+      {mode === "confirm-delete" && (
+        <div className="cat-confirm">
+          <p className="cat-confirm-text">
+            Delete “{category.name}” permanently? This can’t be undone.
+          </p>
+          <button
+            className="cat-button cat-button-danger"
+            type="button"
+            disabled={busy}
+            onClick={() => void run(() => onDelete(category), "Could not delete. Please try again.")}
+          >
+            {busy ? "Deleting…" : "Delete"}
+          </button>
+          <button className="cat-button cat-button-quiet" type="button" onClick={backToView}>
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {mode === "view" && (
         <>
           <span className="cat-name">{category.name}</span>
-          <button
-            className="cat-action"
-            type="button"
-            aria-label={`Rename ${category.name}`}
-            onClick={startEditing}
-          >
-            Rename
-          </button>
+          {category.is_archived && <span className="cat-badge">Archived</span>}
+          <span className="cat-actions">
+            {category.is_archived ? (
+              <>
+                <button
+                  className="cat-action"
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Restore ${category.name}`}
+                  onClick={() => void run(() => onRestore(category), "Could not restore. Please try again.")}
+                >
+                  Restore
+                </button>
+                <button
+                  className="cat-action cat-action-danger"
+                  type="button"
+                  aria-label={`Delete ${category.name}`}
+                  onClick={() => {
+                    setError("");
+                    setMode("confirm-delete");
+                  }}
+                >
+                  Delete
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  className="cat-action"
+                  type="button"
+                  aria-label={`Rename ${category.name}`}
+                  onClick={startEditing}
+                >
+                  Rename
+                </button>
+                <button
+                  className="cat-action"
+                  type="button"
+                  disabled={busy}
+                  aria-label={`Archive ${category.name}`}
+                  onClick={() => void run(() => onArchive(category), "Could not archive. Please try again.")}
+                >
+                  Archive
+                </button>
+              </>
+            )}
+          </span>
         </>
+      )}
+
+      {error && (
+        <p className="cat-error" role="alert">
+          {error}
+        </p>
       )}
     </li>
   );

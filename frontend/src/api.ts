@@ -120,3 +120,15 @@ export function renameCategory(id: number, name: string): Promise<Category> {
     body: JSON.stringify({ name }),
   });
 }
+
+export function archiveCategory(id: number): Promise<Category> {
+  return request<Category>(`/categories/${id}/archive`, { method: "POST" });
+}
+
+export function restoreCategory(id: number): Promise<Category> {
+  return request<Category>(`/categories/${id}/restore`, { method: "POST" });
+}
+
+export function deleteCategory(id: number): Promise<void> {
+  return request<void>(`/categories/${id}`, { method: "DELETE" });
+}

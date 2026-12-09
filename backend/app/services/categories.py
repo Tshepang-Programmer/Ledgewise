@@ -1,4 +1,4 @@
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -8,6 +8,14 @@ from app.schemas.category import CategoryCreate, CategoryUpdate
 
 class DuplicateCategoryError(Exception):
     """A category with this name already exists in this section."""
+
+
+class CategoryConflictError(Exception):
+    """An action isn't allowed in the category's current state."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(detail)
+        self.detail = detail
 
 
 # (name, icon key, colour key), in display order.
@@ -139,3 +147,55 @@ def _flush_or_raise_duplicate(db: Session) -> None:
     except IntegrityError as exc:
         db.rollback()
         raise DuplicateCategoryError from exc
+
+
+def _descendant_ids(db: Session, user_id: int, category_id: int) -> list[int]:
+    """Every child, grandchild and so on, one level at a time."""
+    found: list[int] = []
+    frontier = [category_id]
+    while frontier:
+        frontier = list(
+            db.scalars(
+                select(Category.id).where(
+                    Category.user_id == user_id, Category.parent_id.in_(frontier)
+                )
+            )
+        )
+        found.extend(frontier)
+    return found
+
+
+def _set_archived(db: Session, category: Category, archived: bool) -> None:
+    ids = [category.id, *_descendant_ids(db, category.user_id, category.id)]
+    db.execute(
+        update(Category)
+        .where(Category.user_id == category.user_id, Category.id.in_(ids))
+        .values(is_archived=archived)
+    )
+    db.flush()
+
+
+def archive_category(db: Session, category: Category) -> Category:
+    _set_archived(db, category, True)
+    return category
+
+
+def restore_category(db: Session, category: Category) -> Category:
+    if category.parent_id is not None:
+        parent = get_category(db, category.user_id, category.parent_id)
+        if parent is not None and parent.is_archived:
+            raise CategoryConflictError("Restore the parent category first")
+    _set_archived(db, category, False)
+    return category
+
+
+def delete_category(db: Session, category: Category) -> None:
+    if not category.is_archived:
+        raise CategoryConflictError("Archive this category before deleting it")
+    has_children = db.scalar(
+        select(Category.id).where(Category.parent_id == category.id).limit(1)
+    )
+    if has_children is not None:
+        raise CategoryConflictError("Delete or move its subcategories first")
+    db.delete(category)
+    db.flush()

@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 
 import {
-  ApiError,
+  archiveCategory,
   createCategory,
+  deleteCategory,
   listCategories,
   renameCategory,
+  restoreCategory,
   type Category,
   type Classification,
 } from "../api";
 import CategorySection from "../components/CategorySection";
+import { errorMessage } from "../errors";
 import { useLocalStorageState } from "../hooks/useLocalStorageState";
 import "./CategoriesPage.css";
 
@@ -26,20 +29,43 @@ const DEFAULT_EXPANDED: Record<Classification, boolean> = {
   investment: false,
 };
 
+type Filter = "active" | "archived" | "all";
+
+const FILTERS: { value: Filter; label: string }[] = [
+  { value: "active", label: "Active" },
+  { value: "archived", label: "Archived" },
+  { value: "all", label: "All" },
+];
+
+function isFilter(value: unknown): value is Filter {
+  return FILTERS.some((filter) => filter.value === value);
+}
+
+function matchesFilter(category: Category, filter: Filter): boolean {
+  return filter === "all" || category.is_archived === (filter === "archived");
+}
+
 type Status = "loading" | "ready" | "error";
+type Notice = { message: string; undo?: () => Promise<void> };
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [status, setStatus] = useState<Status>("loading");
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [saved, setSaved] = useLocalStorageState<Partial<Record<Classification, boolean>>>(
     "ledgewise.categories.expanded",
     {},
   );
+  const [savedFilter, setFilter] = useLocalStorageState<string>(
+    "ledgewise.categories.filter",
+    "active",
+  );
 
   // Saved choices win; anything not chosen yet uses the default.
   const expanded = { ...DEFAULT_EXPANDED, ...saved };
+  const filter: Filter = isFilter(savedFilter) ? savedFilter : "active";
 
   useEffect(() => {
     let cancelled = false;
@@ -52,11 +78,7 @@ export default function CategoriesPage() {
       })
       .catch((requestError: unknown) => {
         if (cancelled) return;
-        setError(
-          requestError instanceof ApiError
-            ? requestError.message
-            : "Could not reach the server. Check that the API is running.",
-        );
+        setError(errorMessage(requestError, "Could not reach the server. Check that the API is running."));
         setStatus("error");
       });
 
@@ -74,6 +96,12 @@ export default function CategoriesPage() {
     setSaved({ ...saved, [classification]: !expanded[classification] });
   }
 
+  // Archiving and restoring can change several categories at once (a parent
+  // and all its descendants), so reload the list instead of patching one row.
+  async function refreshList() {
+    setCategories(await listCategories());
+  }
+
   async function handleCreate(classification: Classification, name: string) {
     const created = await createCategory({ name, classification });
     setCategories((current) => [...current, created]);
@@ -84,14 +112,74 @@ export default function CategoriesPage() {
     setCategories((current) => current.map((item) => (item.id === id ? updated : item)));
   }
 
+  async function handleRestore(category: Category) {
+    await restoreCategory(category.id);
+    await refreshList();
+    setNotice({ message: `“${category.name}” restored.` });
+  }
+
+  async function handleArchive(category: Category) {
+    await archiveCategory(category.id);
+    await refreshList();
+    setNotice({
+      message: `“${category.name}” archived.`,
+      undo: () => handleRestore(category),
+    });
+  }
+
+  async function handleDelete(category: Category) {
+    await deleteCategory(category.id);
+    setCategories((current) => current.filter((item) => item.id !== category.id));
+    setNotice({ message: `“${category.name}” deleted.` });
+  }
+
+  async function handleUndo() {
+    if (!notice?.undo) return;
+    try {
+      await notice.undo();
+    } catch (requestError) {
+      setNotice({ message: errorMessage(requestError, "Could not undo. Please try again.") });
+    }
+  }
+
   return (
     <>
       <header className="categories-header">
-        <h1 className="categories-title">Categories</h1>
-        <p className="categories-description">
-          Organise your money into Income, Expenses, Debt and Investments.
-        </p>
+        <div>
+          <h1 className="categories-title">Categories</h1>
+          <p className="categories-description">
+            Organise your money into Income, Expenses, Debt and Investments.
+          </p>
+        </div>
+
+        <div className="categories-filter" role="group" aria-label="Show categories">
+          {FILTERS.map(({ value, label }) => (
+            <button
+              key={value}
+              className="categories-filter-button"
+              type="button"
+              aria-pressed={filter === value}
+              onClick={() => setFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </header>
+
+      {notice && (
+        <div className="categories-notice" role="status">
+          <span className="categories-notice-text">{notice.message}</span>
+          {notice.undo && (
+            <button className="categories-notice-button" type="button" onClick={() => void handleUndo()}>
+              Undo
+            </button>
+          )}
+          <button className="categories-notice-button" type="button" onClick={() => setNotice(null)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {status === "loading" && <p className="categories-message">Loading categories…</p>}
 
@@ -110,12 +198,20 @@ export default function CategoriesPage() {
             key={classification}
             label={label}
             categories={categories.filter(
-              (item) => item.classification === classification && item.parent_id === null,
+              (item) =>
+                item.classification === classification &&
+                item.parent_id === null &&
+                matchesFilter(item, filter),
             )}
             expanded={expanded[classification]}
+            canAdd={filter !== "archived"}
+            emptyText={filter === "archived" ? "No archived categories here." : "Nothing here yet."}
             onToggle={() => toggle(classification)}
             onCreate={(name) => handleCreate(classification, name)}
             onRename={handleRename}
+            onArchive={handleArchive}
+            onRestore={handleRestore}
+            onDelete={handleDelete}
           />
         ))}
     </>
