@@ -133,3 +133,27 @@ export function restoreCategory(id: number): Promise<Category> {
 export function deleteCategory(id: number): Promise<void> {
   return request<void>(`/categories/${id}`, { method: "DELETE" });
 }
+
+export type CategoryChanges = {
+  name?: string;
+  icon?: string;
+  colour?: string;
+  description?: string | null;
+  parent_id?: number | null;
+};
+
+export function updateCategory(id: number, changes: CategoryChanges): Promise<Category> {
+  return request<Category>(`/categories/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+}
+
+export function reorderCategories(ids: number[]): Promise<Category[]> {
+  return request<Category[]>("/categories/order", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ids }),
+  });
+}

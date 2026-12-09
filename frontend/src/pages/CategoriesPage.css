@@ -130,3 +130,5 @@
   padding-left: 16px;
   border-left: 2px solid var(--color-border);
 }
+.categories-search { margin-bottom: 16px; }
+.categories-search-input { width: 100%; max-width: 360px; }
