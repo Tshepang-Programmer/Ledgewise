@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import settings
 from app.db import Base, get_db
 from app.main import app
+from app.models.category import Category  # noqa: F401
 from app.models.user import User  # noqa: F401  (registers the table on Base)
 
 if settings.test_database_url is None:
@@ -45,3 +46,9 @@ def client() -> Iterator[TestClient]:
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def db_session() -> Iterator[Session]:
+    with TestSession() as session:
+        yield session

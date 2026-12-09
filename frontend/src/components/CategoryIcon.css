@@ -1,0 +1,21 @@
+.cat-icon {
+  --cat-fg: var(--color-text-secondary);
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  color: var(--cat-fg);
+  background: color-mix(in srgb, var(--cat-fg) 15%, transparent);
+}
+
+/* One mid-tone per key that stays visible on both the light and dark surfaces. */
+.cat-icon[data-colour="emerald"] { --cat-fg: #059669; }
+.cat-icon[data-colour="blue"]    { --cat-fg: #3b82f6; }
+.cat-icon[data-colour="violet"]  { --cat-fg: #8b5cf6; }
+.cat-icon[data-colour="amber"]   { --cat-fg: #d97706; }
+.cat-icon[data-colour="rose"]    { --cat-fg: #e11d48; }
+.cat-icon[data-colour="teal"]    { --cat-fg: #0d9488; }
+.cat-icon[data-colour="orange"]  { --cat-fg: #ea580c; }
+.cat-icon[data-colour="sky"]     { --cat-fg: #0284c7; }
+.cat-icon[data-colour="indigo"]  { --cat-fg: #6366f1; }

@@ -15,6 +15,7 @@ from app.security import (
     hash_password,
     verify_password,
 )
+from app.services.categories import create_default_categories
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -30,11 +31,15 @@ def register(payload: UserCreate, db: Session = Depends(get_db)) -> User:
     new_user = User(email=email, hashed_password=hash_password(payload.password))
     db.add(new_user)
     try:
-        db.commit()
-    except IntegrityError as exc:
+        db.flush()  # sends the INSERT now, so a duplicate email fails here
+    except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Email already registered") from exc
+        raise HTTPException(
+            status_code=409, detail="Email already registered"
+        ) from None
 
+    create_default_categories(db, new_user.id)
+    db.commit()
     db.refresh(new_user)
     return new_user
 

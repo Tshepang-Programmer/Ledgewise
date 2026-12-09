@@ -1,0 +1,29 @@
+.categories-header {
+  margin-bottom: 24px;
+}
+
+.categories-title {
+  margin: 0 0 6px;
+  font-size: clamp(24px, 4vw, 30px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.categories-description {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.categories-message {
+  padding: 32px 24px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.categories-message p {
+  margin: 0 0 12px;
+}

@@ -1,0 +1,185 @@
+.cat-section {
+  margin-bottom: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.cat-section-heading {
+  margin: 0;
+  font-size: inherit;
+}
+
+.cat-section-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cat-section-toggle:focus-visible,
+.cat-action:focus-visible,
+.cat-add-button:focus-visible,
+.cat-button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.cat-chevron {
+  display: inline-flex;
+  color: var(--color-text-secondary);
+  transition: transform 160ms ease;
+}
+
+.cat-chevron[data-collapsed="true"] {
+  transform: rotate(180deg);
+}
+
+.cat-section-count {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--color-background-secondary);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cat-section-body {
+  padding: 0 16px 16px;
+}
+
+.cat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cat-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--color-border);
+}
+
+.cat-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cat-action {
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-primary);
+  font-weight: 500;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.cat-row:hover .cat-action,
+.cat-row:focus-within .cat-action {
+  opacity: 1;
+}
+
+/* Touch screens have no hover, so keep the action visible there. */
+@media (hover: none) {
+  .cat-action {
+    opacity: 1;
+  }
+}
+
+.cat-edit,
+.cat-add-form {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.cat-add-form {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
+}
+
+.cat-input {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-input);
+  color: var(--color-text-primary);
+}
+
+.cat-input:focus-visible {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.cat-button {
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cat-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.cat-button:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.cat-button-quiet {
+  border-color: var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.cat-button-quiet:hover:not(:disabled) {
+  background: var(--color-background-secondary);
+}
+
+.cat-add-button {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-primary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cat-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 14px;
+}
+
+.cat-empty {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+}
