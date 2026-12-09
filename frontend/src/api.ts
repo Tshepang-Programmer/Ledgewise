@@ -1,4 +1,4 @@
-//frontend/src/api.ts
+// frontend/src/api.ts
 const API_URL = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 const TOKEN_KEY = "ledgewise_token";
 
@@ -7,6 +7,23 @@ export type User = {
   email: string;
   is_active: boolean;
   created_at: string;
+};
+
+export type Classification = "income" | "expense" | "debt" | "investment";
+
+export type Category = {
+  id: number;
+  name: string;
+  classification: Classification;
+  parent_id: number | null;
+  icon: string;
+  colour: string;
+  description: string | null;
+  is_archived: boolean;
+  is_default: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
 };
 
 export class ApiError extends Error {
@@ -22,12 +39,12 @@ export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
 
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
-}
-
 export function setToken(token: string): void {
   localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+  localStorage.removeItem(TOKEN_KEY);
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -48,8 +65,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new ApiError(response.status, message);
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return response.json() as Promise<T>;
 }
+
+// ---- Auth ----
 
 export function register(email: string, password: string): Promise<User> {
   return request<User>("/auth/register", {
@@ -66,9 +89,34 @@ export async function login(email: string, password: string): Promise<void> {
     method: "POST",
     body,
   });
-  localStorage.setItem(TOKEN_KEY, data.access_token);
+  setToken(data.access_token);
 }
 
 export function getMe(): Promise<User> {
   return request<User>("/auth/me");
+}
+
+// ---- Categories ----
+
+export function listCategories(): Promise<Category[]> {
+  return request<Category[]>("/categories");
+}
+
+export function createCategory(input: {
+  name: string;
+  classification: Classification;
+}): Promise<Category> {
+  return request<Category>("/categories", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function renameCategory(id: number, name: string): Promise<Category> {
+  return request<Category>(`/categories/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
 }

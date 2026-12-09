@@ -1,5 +1,7 @@
 //frontend/src/App.tsx
 import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import type { ReactElement } from "react";
+import CategoriesPage from "./pages/CategoriesPage";
 
 import { useAuth } from "./auth/AuthContext";
 import AppShell from "./components/AppShell";
@@ -16,6 +18,11 @@ function RequireAuth() {
   if (status === "loading") return null;
   return status === "authenticated" ? <Outlet /> : <Navigate to="/login" replace />;
 }
+
+// Pages with real content. Everything else still shows the placeholder.
+const REAL_PAGES: Record<string, ReactElement> = {
+  "/categories": <CategoriesPage />,
+};
 
 // Only logged-out users get past this. Logged-in users go to the app.
 function PublicOnly() {
@@ -54,7 +61,7 @@ export default function App() {
             <Route
               key={page.path}
               path={page.path}
-              element={<PlaceholderPage title={page.label} description={page.description} />}
+              element={REAL_PAGES[page.path] ?? <PlaceholderPage title={page.label} description={page.description} />}
             />
           ))}
         </Route>
