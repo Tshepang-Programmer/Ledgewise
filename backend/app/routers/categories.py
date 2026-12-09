@@ -36,6 +36,12 @@ def create_category(
 ) -> Category:
     try:
         category = category_service.create_category(db, current_user.id, payload)
+    except category_service.ParentNotFoundError:
+        raise HTTPException(
+            status_code=404, detail="Parent category not found"
+        ) from None
+    except category_service.CategoryConflictError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
     except category_service.DuplicateCategoryError:
         raise HTTPException(status_code=409, detail=DUPLICATE_DETAIL) from None
 

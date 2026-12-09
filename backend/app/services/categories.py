@@ -10,6 +10,10 @@ class DuplicateCategoryError(Exception):
     """A category with this name already exists in this section."""
 
 
+class ParentNotFoundError(Exception):
+    """The parent doesn't exist, or isn't the user's own."""
+
+
 class CategoryConflictError(Exception):
     """An action isn't allowed in the category's current state."""
 
@@ -113,19 +117,50 @@ def get_category(db: Session, user_id: int, category_id: int) -> Category | None
 
 
 def create_category(db: Session, user_id: int, data: CategoryCreate) -> Category:
+    parent: Category | None = None
+    if data.parent_id is not None:
+        parent = get_category(db, user_id, data.parent_id)
+        if parent is None:
+            raise ParentNotFoundError
+        if parent.parent_id is not None:
+            raise CategoryConflictError(
+                "Subcategories can't have their own subcategories"
+            )
+        if parent.is_archived:
+            raise CategoryConflictError(
+                "Restore the parent category before adding to it"
+            )
+        if data.classification not in (None, parent.classification):
+            raise CategoryConflictError(
+                "A subcategory belongs to the same section as its parent"
+            )
+
+    section = parent.classification if parent else data.classification
+    if section is None:
+        raise ValueError("classification is required for a top-level category")
+
+    siblings = (
+        Category.parent_id.is_(None)
+        if parent is None
+        else Category.parent_id == parent.id
+    )
     highest = db.scalar(
         select(func.max(Category.sort_order)).where(
             Category.user_id == user_id,
-            Category.classification == data.classification,
-            Category.parent_id.is_(None),
+            Category.classification == section,
+            siblings,
         )
     )
+
+    # A subcategory looks like its parent unless the request says otherwise.
+    chosen = data.model_fields_set
     category = Category(
         user_id=user_id,
+        parent_id=parent.id if parent else None,
         name=data.name,
-        classification=data.classification,
-        icon=data.icon,
-        colour=data.colour,
+        classification=section,
+        icon=parent.icon if parent and "icon" not in chosen else data.icon,
+        colour=parent.colour if parent and "colour" not in chosen else data.colour,
         description=data.description,
         sort_order=0 if highest is None else highest + 1,
     )
@@ -196,6 +231,6 @@ def delete_category(db: Session, category: Category) -> None:
         select(Category.id).where(Category.parent_id == category.id).limit(1)
     )
     if has_children is not None:
-        raise CategoryConflictError("Delete or move its subcategories first")
+        raise CategoryConflictError("Delete its subcategories first")
     db.delete(category)
     db.flush()

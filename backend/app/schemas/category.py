@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from app.models.category import Classification
 
@@ -42,10 +42,18 @@ CategoryDescription = Annotated[
 
 class CategoryCreate(BaseModel):
     name: CategoryName
-    classification: Classification
+    # Required for a top-level category. A subcategory takes its parent's section.
+    classification: Classification | None = None
+    parent_id: int | None = None
     icon: IconKey = "tag"
     colour: ColourKey = "emerald"
     description: CategoryDescription | None = None
+
+    @model_validator(mode="after")
+    def top_level_needs_a_classification(self) -> Self:
+        if self.parent_id is None and self.classification is None:
+            raise ValueError("classification is required for a top-level category")
+        return self
 
 
 class CategoryUpdate(BaseModel):
