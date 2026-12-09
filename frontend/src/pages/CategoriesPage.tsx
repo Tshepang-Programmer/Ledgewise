@@ -10,6 +10,7 @@ import {
   type Category,
   type Classification,
 } from "../api";
+import { buildTree, type Filter } from "../categoryTree";
 import CategorySection from "../components/CategorySection";
 import { errorMessage } from "../errors";
 import { useLocalStorageState } from "../hooks/useLocalStorageState";
@@ -29,8 +30,6 @@ const DEFAULT_EXPANDED: Record<Classification, boolean> = {
   investment: false,
 };
 
-type Filter = "active" | "archived" | "all";
-
 const FILTERS: { value: Filter; label: string }[] = [
   { value: "active", label: "Active" },
   { value: "archived", label: "Archived" },
@@ -39,10 +38,6 @@ const FILTERS: { value: Filter; label: string }[] = [
 
 function isFilter(value: unknown): value is Filter {
   return FILTERS.some((filter) => filter.value === value);
-}
-
-function matchesFilter(category: Category, filter: Filter): boolean {
-  return filter === "all" || category.is_archived === (filter === "archived");
 }
 
 type Status = "loading" | "ready" | "error";
@@ -57,6 +52,10 @@ export default function CategoriesPage() {
   const [saved, setSaved] = useLocalStorageState<Partial<Record<Classification, boolean>>>(
     "ledgewise.categories.expanded",
     {},
+  );
+  const [openParents, setOpenParents] = useLocalStorageState<number[]>(
+    "ledgewise.categories.openParents",
+    [],
   );
   const [savedFilter, setFilter] = useLocalStorageState<string>(
     "ledgewise.categories.filter",
@@ -96,14 +95,19 @@ export default function CategoriesPage() {
     setSaved({ ...saved, [classification]: !expanded[classification] });
   }
 
+  function setParentExpanded(id: number, open: boolean) {
+    const others = openParents.filter((openId) => openId !== id);
+    setOpenParents(open ? [...others, id] : others);
+  }
+
   // Archiving and restoring can change several categories at once (a parent
   // and all its descendants), so reload the list instead of patching one row.
   async function refreshList() {
     setCategories(await listCategories());
   }
 
-  async function handleCreate(classification: Classification, name: string) {
-    const created = await createCategory({ name, classification });
+  async function handleCreate(classification: Classification, name: string, parentId?: number) {
+    const created = await createCategory({ name, classification, parent_id: parentId });
     setCategories((current) => [...current, created]);
   }
 
@@ -112,17 +116,25 @@ export default function CategoriesPage() {
     setCategories((current) => current.map((item) => (item.id === id ? updated : item)));
   }
 
+  // "Gym" archived. / "Gym" and 3 subcategories archived.
+  function describe(category: Category, verb: string): string {
+    const count = categories.filter((item) => item.parent_id === category.id).length;
+    if (count === 0) return `“${category.name}” ${verb}.`;
+    const noun = count === 1 ? "subcategory" : "subcategories";
+    return `“${category.name}” and ${count} ${noun} ${verb}.`;
+  }
+
   async function handleRestore(category: Category) {
     await restoreCategory(category.id);
     await refreshList();
-    setNotice({ message: `“${category.name}” restored.` });
+    setNotice({ message: describe(category, "restored") });
   }
 
   async function handleArchive(category: Category) {
     await archiveCategory(category.id);
     await refreshList();
     setNotice({
-      message: `“${category.name}” archived.`,
+      message: describe(category, "archived"),
       undo: () => handleRestore(category),
     });
   }
@@ -193,27 +205,31 @@ export default function CategoriesPage() {
       )}
 
       {status === "ready" &&
-        SECTIONS.map(({ classification, label }) => (
-          <CategorySection
-            key={classification}
-            label={label}
-            categories={categories.filter(
-              (item) =>
-                item.classification === classification &&
-                item.parent_id === null &&
-                matchesFilter(item, filter),
-            )}
-            expanded={expanded[classification]}
-            canAdd={filter !== "archived"}
-            emptyText={filter === "archived" ? "No archived categories here." : "Nothing here yet."}
-            onToggle={() => toggle(classification)}
-            onCreate={(name) => handleCreate(classification, name)}
-            onRename={handleRename}
-            onArchive={handleArchive}
-            onRestore={handleRestore}
-            onDelete={handleDelete}
-          />
-        ))}
+        SECTIONS.map(({ classification, label }) => {
+          const { rows, count } = buildTree(
+            categories.filter((item) => item.classification === classification),
+            filter,
+          );
+          return (
+            <CategorySection
+              key={classification}
+              label={label}
+              rows={rows}
+              count={count}
+              expanded={expanded[classification]}
+              canAdd={filter !== "archived"}
+              emptyText={filter === "archived" ? "No archived categories here." : "Nothing here yet."}
+              isParentExpanded={(id) => openParents.includes(id)}
+              onSetParentExpanded={setParentExpanded}
+              onToggle={() => toggle(classification)}
+              onCreate={(name, parentId) => handleCreate(classification, name, parentId)}
+              onRename={handleRename}
+              onArchive={handleArchive}
+              onRestore={handleRestore}
+              onDelete={handleDelete}
+            />
+          );
+        })}
     </>
   );
 }

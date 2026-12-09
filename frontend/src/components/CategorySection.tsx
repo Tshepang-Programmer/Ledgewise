@@ -1,19 +1,23 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useId, useState } from "react";
 
 import type { Category } from "../api";
-import { errorMessage } from "../errors";
+import type { TreeRow } from "../categoryTree";
+import AddCategoryForm from "./AddCategoryForm";
 import CategoryRow from "./CategoryRow";
 import Icon from "./Icon";
 import "./CategorySection.css";
 
 type CategorySectionProps = {
   label: string;
-  categories: Category[];
+  rows: TreeRow[];
+  count: number;
   expanded: boolean;
   canAdd: boolean;
   emptyText: string;
+  isParentExpanded: (id: number) => boolean;
+  onSetParentExpanded: (id: number, open: boolean) => void;
   onToggle: () => void;
-  onCreate: (name: string) => Promise<void>;
+  onCreate: (name: string, parentId?: number) => Promise<void>;
   onRename: (id: number, name: string) => Promise<void>;
   onArchive: (category: Category) => Promise<void>;
   onRestore: (category: Category) => Promise<void>;
@@ -22,10 +26,13 @@ type CategorySectionProps = {
 
 export default function CategorySection({
   label,
-  categories,
+  rows,
+  count,
   expanded,
   canAdd,
   emptyText,
+  isParentExpanded,
+  onSetParentExpanded,
   onToggle,
   onCreate,
   onRename,
@@ -36,41 +43,11 @@ export default function CategorySection({
   const headingId = useId();
   const panelId = useId();
 
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState("");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
+  // Which add form is open in this section: the section's own ("top"), the one
+  // under a particular parent (its id), or none.
+  const [addingTo, setAddingTo] = useState<"top" | number | null>(null);
 
-  useEffect(() => {
-    if (adding) inputRef.current?.focus();
-  }, [adding]);
-
-  function closeForm() {
-    setAdding(false);
-    setName("");
-    setError("");
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const trimmed = name.trim();
-    if (!trimmed) {
-      setError("Enter a name.");
-      return;
-    }
-
-    setSaving(true);
-    setError("");
-    try {
-      await onCreate(trimmed);
-      closeForm();
-    } catch (requestError) {
-      setError(errorMessage(requestError, "Could not add the category. Please try again."));
-    } finally {
-      setSaving(false);
-    }
-  }
+  const rowActions = { onRename, onArchive, onRestore, onDelete };
 
   return (
     <section className="cat-section" aria-labelledby={headingId}>
@@ -86,58 +63,73 @@ export default function CategorySection({
             <Icon name="chevronUp" />
           </span>
           <span>{label}</span>
-          <span className="cat-section-count">{categories.length}</span>
+          <span className="cat-section-count">{count}</span>
         </button>
       </h2>
 
       <div className="cat-section-body" id={panelId} hidden={!expanded}>
-        {categories.length === 0 ? (
+        {rows.length === 0 ? (
           <p className="cat-empty">{emptyText}</p>
         ) : (
           <ul className="cat-list">
-            {categories.map((category) => (
-              <CategoryRow
-                key={category.id}
-                category={category}
-                onRename={onRename}
-                onArchive={onArchive}
-                onRestore={onRestore}
-                onDelete={onDelete}
-              />
-            ))}
+            {rows.map(({ parent, children }) => {
+              const open = isParentExpanded(parent.id);
+              const showChildren = open && children.length > 0;
+              return (
+                <li key={parent.id} className="cat-node">
+                  <CategoryRow
+                    category={parent}
+                    childCount={children.length}
+                    childrenOpen={open}
+                    onToggleChildren={() => onSetParentExpanded(parent.id, !open)}
+                    onAddChild={() => {
+                      onSetParentExpanded(parent.id, true);
+                      setAddingTo(parent.id);
+                    }}
+                    {...rowActions}
+                  />
+
+                  {(showChildren || addingTo === parent.id) && (
+                    <div className="cat-children">
+                      {showChildren && (
+                        <ul className="cat-list">
+                          {children.map((child) => (
+                            <li key={child.id}>
+                              <CategoryRow category={child} isChild {...rowActions} />
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {addingTo === parent.id && (
+                        <AddCategoryForm
+                          ariaLabel={`Name for the new subcategory of ${parent.name}`}
+                          onSubmit={async (name) => {
+                            await onCreate(name, parent.id);
+                            setAddingTo(null);
+                          }}
+                          onCancel={() => setAddingTo(null)}
+                        />
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
 
         {canAdd &&
-          (adding ? (
-            <form className="cat-add-form" onSubmit={handleSubmit}>
-              <input
-                ref={inputRef}
-                className="cat-input"
-                aria-label={`Name for the new ${label.toLowerCase()} category`}
-                placeholder="Category name"
-                value={name}
-                maxLength={100}
-                disabled={saving}
-                onChange={(event) => setName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Escape") closeForm();
-                }}
-              />
-              <button className="cat-button" type="submit" disabled={saving}>
-                {saving ? "Adding…" : "Add"}
-              </button>
-              <button className="cat-button cat-button-quiet" type="button" onClick={closeForm}>
-                Cancel
-              </button>
-              {error && (
-                <p className="cat-error" role="alert">
-                  {error}
-                </p>
-              )}
-            </form>
+          (addingTo === "top" ? (
+            <AddCategoryForm
+              ariaLabel={`Name for the new ${label.toLowerCase()} category`}
+              onSubmit={async (name) => {
+                await onCreate(name);
+                setAddingTo(null);
+              }}
+              onCancel={() => setAddingTo(null)}
+            />
           ) : (
-            <button className="cat-add-button" type="button" onClick={() => setAdding(true)}>
+            <button className="cat-add-button" type="button" onClick={() => setAddingTo("top")}>
               + Add category
             </button>
           ))}

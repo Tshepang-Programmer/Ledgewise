@@ -3,9 +3,15 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import type { Category } from "../api";
 import { errorMessage } from "../errors";
 import CategoryIcon from "./CategoryIcon";
+import Icon from "./Icon";
 
 type CategoryRowProps = {
   category: Category;
+  isChild?: boolean;
+  childCount?: number;
+  childrenOpen?: boolean;
+  onToggleChildren?: () => void;
+  onAddChild?: () => void;
   onRename: (id: number, name: string) => Promise<void>;
   onArchive: (category: Category) => Promise<void>;
   onRestore: (category: Category) => Promise<void>;
@@ -16,6 +22,11 @@ type Mode = "view" | "edit" | "confirm-delete";
 
 export default function CategoryRow({
   category,
+  isChild = false,
+  childCount = 0,
+  childrenOpen = false,
+  onToggleChildren,
+  onAddChild,
   onRename,
   onArchive,
   onRestore,
@@ -79,8 +90,24 @@ export default function CategoryRow({
   }
 
   return (
-    <li className="cat-row" data-archived={category.is_archived}>
-      <CategoryIcon icon={category.icon} colour={category.colour} />
+    <div className="cat-row" data-archived={category.is_archived}>
+      {!isChild &&
+        (childCount > 0 ? (
+          <button
+            className="cat-row-toggle"
+            type="button"
+            aria-expanded={childrenOpen}
+            aria-label={`${childrenOpen ? "Hide" : "Show"} subcategories of ${category.name}`}
+            onClick={onToggleChildren}
+          >
+            <span className="cat-chevron" data-collapsed={!childrenOpen}>
+              <Icon name="chevronUp" />
+            </span>
+          </button>
+        ) : (
+          <span className="cat-row-toggle-spacer" aria-hidden="true" />
+        ))}
+      <CategoryIcon icon={category.icon} colour={category.colour} size={isChild ? 30 : 36} />
 
       {mode === "edit" && (
         <form className="cat-edit" onSubmit={handleRename}>
@@ -126,6 +153,11 @@ export default function CategoryRow({
         <>
           <span className="cat-name">{category.name}</span>
           {category.is_archived && <span className="cat-badge">Archived</span>}
+          {childCount > 0 && (
+            <span className="cat-subcount">
+              {childCount} {childCount === 1 ? "subcategory" : "subcategories"}
+            </span>
+          )}
           <span className="cat-actions">
             {category.is_archived ? (
               <>
@@ -160,6 +192,16 @@ export default function CategoryRow({
                 >
                   Rename
                 </button>
+                {onAddChild && !isChild && (
+                  <button
+                    className="cat-action"
+                    type="button"
+                    aria-label={`Add a subcategory to ${category.name}`}
+                    onClick={onAddChild}
+                  >
+                    + Subcategory
+                  </button>
+                )}
                 <button
                   className="cat-action"
                   type="button"
@@ -180,6 +222,6 @@ export default function CategoryRow({
           {error}
         </p>
       )}
-    </li>
+    </div>
   );
 }

@@ -88,3 +88,45 @@
 .categories-message p {
   margin: 0 0 12px;
 }
+
+.cat-row-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.cat-row-toggle:hover {
+  background: var(--color-background-secondary);
+}
+
+.cat-row-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+/* Keeps top-level rows without children lined up with those that have a chevron. */
+.cat-row-toggle-spacer {
+  display: inline-block;
+  flex: none;
+  width: 28px;
+}
+
+.cat-subcount {
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.cat-children {
+  margin: 0 0 8px 20px;
+  padding-left: 16px;
+  border-left: 2px solid var(--color-border);
+}

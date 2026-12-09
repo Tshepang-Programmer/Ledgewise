@@ -104,7 +104,8 @@ export function listCategories(): Promise<Category[]> {
 
 export function createCategory(input: {
   name: string;
-  classification: Classification;
+  classification?: Classification;
+  parent_id?: number;
 }): Promise<Category> {
   return request<Category>("/categories", {
     method: "POST",
