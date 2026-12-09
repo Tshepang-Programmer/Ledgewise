@@ -10,6 +10,10 @@ class DuplicateCategoryError(Exception):
     """A category with this name already exists in this section."""
 
 
+class CategoryNotFoundError(Exception):
+    """A category in the request doesn't exist, or isn't the user's own."""
+
+
 class ParentNotFoundError(Exception):
     """The parent doesn't exist, or isn't the user's own."""
 
@@ -169,10 +173,115 @@ def create_category(db: Session, user_id: int, data: CategoryCreate) -> Category
     return category
 
 
-def rename_category(db: Session, category: Category, data: CategoryUpdate) -> Category:
-    category.name = data.name
+def update_category(db: Session, category: Category, data: CategoryUpdate) -> Category:
+    chosen = data.model_fields_set
+
+    # Validate and apply the move first, so a refused move changes nothing.
+    if "parent_id" in chosen and data.parent_id != category.parent_id:
+        _move(db, category, data.parent_id)
+
+    if data.name is not None:
+        category.name = data.name
+    if data.icon is not None:
+        category.icon = data.icon
+    if data.colour is not None:
+        category.colour = data.colour
+    if "description" in chosen:
+        category.description = data.description or None
+
     _flush_or_raise_duplicate(db)
     return category
+
+
+def _move(db: Session, category: Category, new_parent_id: int | None) -> None:
+    """Make the category a subcategory of `new_parent_id`, or top-level if None."""
+    if new_parent_id is not None:
+        if new_parent_id == category.id:
+            raise CategoryConflictError("A category can't be its own parent")
+        parent = get_category(db, category.user_id, new_parent_id)
+        if parent is None:
+            raise ParentNotFoundError
+        if parent.parent_id is not None:
+            raise CategoryConflictError(
+                "Subcategories can't have their own subcategories"
+            )
+        if parent.classification != category.classification:
+            raise CategoryConflictError(
+                "A subcategory belongs to the same section as its parent"
+            )
+        if parent.is_archived and not category.is_archived:
+            raise CategoryConflictError(
+                "Restore the parent category before moving into it"
+            )
+        has_children = db.scalar(
+            select(Category.id).where(Category.parent_id == category.id).limit(1)
+        )
+        if has_children is not None:
+            raise CategoryConflictError(
+                "A category with subcategories can't become a subcategory"
+            )
+
+    siblings = (
+        Category.parent_id.is_(None)
+        if new_parent_id is None
+        else Category.parent_id == new_parent_id
+    )
+    highest = db.scalar(
+        select(func.max(Category.sort_order)).where(
+            Category.user_id == category.user_id,
+            Category.classification == category.classification,
+            siblings,
+        )
+    )
+    category.parent_id = new_parent_id
+    category.sort_order = 0 if highest is None else highest + 1
+
+
+def reorder_categories(db: Session, user_id: int, ids: list[int]) -> list[Category]:
+    """Give one complete group of siblings the order in `ids`."""
+    if len(set(ids)) != len(ids):
+        raise CategoryConflictError("Each category can only appear once")
+
+    rows = list(
+        db.scalars(
+            select(Category).where(Category.user_id == user_id, Category.id.in_(ids))
+        )
+    )
+    if len(rows) != len(ids):
+        raise CategoryNotFoundError
+
+    first = rows[0]
+    if any(
+        (row.parent_id, row.classification) != (first.parent_id, first.classification)
+        for row in rows
+    ):
+        raise CategoryConflictError(
+            "Only categories in the same group can be reordered together"
+        )
+
+    group = (
+        Category.parent_id.is_(None)
+        if first.parent_id is None
+        else Category.parent_id == first.parent_id
+    )
+    group_size = db.scalar(
+        select(func.count())
+        .select_from(Category)
+        .where(
+            Category.user_id == user_id,
+            Category.classification == first.classification,
+            group,
+        )
+    )
+    if group_size != len(ids):
+        raise CategoryConflictError("Include every category in the group")
+
+    by_id = {row.id: row for row in rows}
+    ordered = [by_id[category_id] for category_id in ids]
+    for position, category in enumerate(ordered):
+        category.sort_order = position
+    db.flush()
+    return ordered
 
 
 def _flush_or_raise_duplicate(db: Session) -> None:
@@ -226,7 +335,7 @@ def restore_category(db: Session, category: Category) -> Category:
 
 def delete_category(db: Session, category: Category) -> None:
     if not category.is_archived:
-        raise CategoryConflictError("Archive this category before deleting it")
+        raise CategoryConflictError("Delete or move its subcategories first")
     has_children = db.scalar(
         select(Category.id).where(Category.parent_id == category.id).limit(1)
     )

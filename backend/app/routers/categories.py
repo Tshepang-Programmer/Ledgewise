@@ -5,7 +5,12 @@ from app.db import get_db
 from app.dependencies import get_current_user
 from app.models.category import Category
 from app.models.user import User
-from app.schemas.category import CategoryCreate, CategoryRead, CategoryUpdate
+from app.schemas.category import (
+    CategoryCreate,
+    CategoryOrder,
+    CategoryRead,
+    CategoryUpdate,
+)
 from app.services import categories as category_service
 
 router = APIRouter(prefix="/categories", tags=["categories"])
@@ -50,8 +55,27 @@ def create_category(
     return category
 
 
+@router.put("/order", response_model=list[CategoryRead])
+def reorder_categories(
+    payload: CategoryOrder,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[Category]:
+    try:
+        ordered = category_service.reorder_categories(db, current_user.id, payload.ids)
+    except category_service.CategoryNotFoundError:
+        raise HTTPException(status_code=404, detail="Category not found") from None
+    except category_service.CategoryConflictError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
+
+    db.commit()
+    for category in ordered:
+        db.refresh(category)
+    return ordered
+
+
 @router.patch("/{category_id}", response_model=CategoryRead)
-def rename_category(
+def update_category(
     category_id: int,
     payload: CategoryUpdate,
     db: Session = Depends(get_db),
@@ -60,7 +84,13 @@ def rename_category(
     category = get_owned_category(db, current_user, category_id)
 
     try:
-        category_service.rename_category(db, category, payload)
+        category_service.update_category(db, category, payload)
+    except category_service.ParentNotFoundError:
+        raise HTTPException(
+            status_code=404, detail="Parent category not found"
+        ) from None
+    except category_service.CategoryConflictError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from None
     except category_service.DuplicateCategoryError:
         raise HTTPException(status_code=409, detail=DUPLICATE_DETAIL) from None
 
