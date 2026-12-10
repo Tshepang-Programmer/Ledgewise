@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.category import Category, Classification
+from app.models.transaction import Transaction  # noqa: F401
 from app.schemas.category import CategoryCreate, CategoryUpdate
 
 
@@ -332,14 +333,22 @@ def restore_category(db: Session, category: Category) -> Category:
     _set_archived(db, category, False)
     return category
 
-
 def delete_category(db: Session, category: Category) -> None:
     if not category.is_archived:
-        raise CategoryConflictError("Delete or move its subcategories first")
+        raise CategoryConflictError("Archive this category before deleting it")
     has_children = db.scalar(
         select(Category.id).where(Category.parent_id == category.id).limit(1)
     )
     if has_children is not None:
-        raise CategoryConflictError("Delete its subcategories first")
+        raise CategoryConflictError("Delete or move its subcategories first")
+    has_transactions = db.scalar(
+        select(Transaction.id).where(Transaction.category_id == category.id).limit(1)
+    )
+    if has_transactions is not None:
+        # Until the delete dialog exists (slice 3.5), refuse rather than silently
+        # uncategorising the user's transactions (D13, D16).
+        raise CategoryConflictError(
+            "This category has transactions and can't be deleted yet"
+        )
     db.delete(category)
     db.flush()

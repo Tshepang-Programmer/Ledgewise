@@ -10,6 +10,7 @@ from app.config import settings
 from app.db import Base, get_db
 from app.main import app
 from app.models.category import Category  # noqa: F401
+from app.models.transaction import Transaction  # noqa: F401
 from app.models.user import User  # noqa: F401  (registers the table on Base)
 
 if settings.test_database_url is None:

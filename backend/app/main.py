@@ -2,9 +2,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.routers import auth, categories
+from app.routers import auth, categories, transactions
 
 app = FastAPI(title="Ledgewise API")
+app.include_router(transactions.router)
 
 app.add_middleware(
     CORSMiddleware,
