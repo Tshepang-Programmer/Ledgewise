@@ -1,3 +1,4 @@
+# backend/app/services/categories.py
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -332,6 +333,7 @@ def restore_category(db: Session, category: Category) -> Category:
             raise CategoryConflictError("Restore the parent category first")
     _set_archived(db, category, False)
     return category
+
 
 def delete_category(db: Session, category: Category) -> None:
     if not category.is_archived:

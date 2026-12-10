@@ -1,3 +1,4 @@
+# backend/app/schemas/transaction.py
 from datetime import date, datetime
 from typing import Annotated, Self
 
@@ -20,6 +21,32 @@ class TransactionCreate(BaseModel):
 
     @model_validator(mode="after")
     def amount_is_not_zero(self) -> Self:
+        if self.amount_cents == 0:
+            raise ValueError("amount_cents can't be zero")
+        return self
+
+
+class TransactionUpdate(BaseModel):
+    """A partial update: a field that isn't sent is left alone.
+
+    `category_id: null` is a real change ("make it uncategorised"), which is why
+    the model checks which fields were sent instead of looking for None.
+    """
+
+    amount_cents: int | None = Field(
+        default=None, ge=-MAX_AMOUNT_CENTS, le=MAX_AMOUNT_CENTS
+    )
+    occurred_on: date | None = None
+    description: Description | None = None
+    category_id: int | None = None
+
+    @model_validator(mode="after")
+    def check_fields_sent(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("Send at least one field to change")
+        for name in ("amount_cents", "occurred_on", "description"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} can't be null")
         if self.amount_cents == 0:
             raise ValueError("amount_cents can't be zero")
         return self
