@@ -1,9 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useState, type DragEvent } from "react";
 
 import type { Category } from "../api";
 import { errorMessage } from "../errors";
 import CategoryIcon from "./CategoryIcon";
 import Icon from "./Icon";
+
+// Everything a row needs to take part in drag-and-drop. The section owns the
+// drag state; the row just reports events and shows the result.
+export type RowDnd = {
+  isDragging: boolean;
+  dropPosition: "before" | "after" | null;
+  onDragStart: (event: DragEvent<HTMLElement>, row: HTMLElement | null) => void;
+  onDragEnd: () => void;
+  onDragOver: (event: DragEvent<HTMLElement>) => void;
+  onDrop: (event: DragEvent<HTMLElement>) => void;
+};
 
 type CategoryRowProps = {
   category: Category;
@@ -12,13 +23,14 @@ type CategoryRowProps = {
   childrenOpen?: boolean;
   onToggleChildren?: () => void;
   onAddChild?: () => void;
-  onRename: (id: number, name: string) => Promise<void>;
+  dnd?: RowDnd;
+  onEdit: (category: Category) => void;
   onArchive: (category: Category) => Promise<void>;
   onRestore: (category: Category) => Promise<void>;
   onDelete: (category: Category) => Promise<void>;
 };
 
-type Mode = "view" | "edit" | "confirm-delete";
+type Mode = "view" | "confirm-delete";
 
 export default function CategoryRow({
   category,
@@ -27,20 +39,16 @@ export default function CategoryRow({
   childrenOpen = false,
   onToggleChildren,
   onAddChild,
-  onRename,
+  dnd,
+  onEdit,
   onArchive,
   onRestore,
   onDelete,
 }: CategoryRowProps) {
   const [mode, setMode] = useState<Mode>("view");
-  const [draft, setDraft] = useState(category.name);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (mode === "edit") inputRef.current?.select();
-  }, [mode]);
+  const [rowElement, setRowElement] = useState<HTMLDivElement | null>(null);
 
   // Runs one action, shows the API's message if it fails, and reports success.
   async function run(action: () => Promise<void>, fallback: string): Promise<boolean> {
@@ -57,40 +65,21 @@ export default function CategoryRow({
     }
   }
 
-  function startEditing() {
-    setDraft(category.name);
-    setError("");
-    setMode("edit");
-  }
-
   function backToView() {
     setMode("view");
     setError("");
   }
 
-  async function handleRename(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = draft.trim();
-
-    if (!name) {
-      setError("Enter a name.");
-      return;
-    }
-    if (name === category.name) {
-      backToView();
-      return;
-    }
-
-    const saved = await run(() => onRename(category.id, name), "Could not save. Please try again.");
-    if (saved) setMode("view");
-  }
-
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Escape") backToView();
-  }
-
   return (
-    <div className="cat-row" data-archived={category.is_archived}>
+    <div
+      ref={setRowElement}
+      className="cat-row"
+      data-archived={category.is_archived}
+      data-dragging={dnd?.isDragging || undefined}
+      data-drop={dnd?.dropPosition ?? undefined}
+      onDragOver={dnd?.onDragOver}
+      onDrop={dnd?.onDrop}
+    >
       {!isChild &&
         (childCount > 0 ? (
           <button
@@ -107,28 +96,24 @@ export default function CategoryRow({
         ) : (
           <span className="cat-row-toggle-spacer" aria-hidden="true" />
         ))}
-      <CategoryIcon icon={category.icon} colour={category.colour} size={isChild ? 30 : 36} />
-
-      {mode === "edit" && (
-        <form className="cat-edit" onSubmit={handleRename}>
-          <input
-            ref={inputRef}
-            className="cat-input"
-            aria-label={`New name for ${category.name}`}
-            value={draft}
-            maxLength={100}
-            disabled={busy}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={handleKeyDown}
-          />
-          <button className="cat-button" type="submit" disabled={busy}>
-            {busy ? "Saving…" : "Save"}
-          </button>
-          <button className="cat-button cat-button-quiet" type="button" onClick={backToView}>
-            Cancel
-          </button>
-        </form>
+      {dnd && mode === "view" && (
+        <span
+          className="cat-handle"
+          draggable
+          role="img"
+          aria-label={`Drag to reorder ${category.name}`}
+          title="Drag to reorder"
+          onDragStart={(event) => dnd.onDragStart(event, rowElement)}
+          onDragEnd={dnd.onDragEnd}
+        >
+          <svg width="14" height="18" viewBox="0 0 14 18" fill="currentColor" aria-hidden="true">
+            <circle cx="4" cy="3" r="1.5" /><circle cx="10" cy="3" r="1.5" />
+            <circle cx="4" cy="9" r="1.5" /><circle cx="10" cy="9" r="1.5" />
+            <circle cx="4" cy="15" r="1.5" /><circle cx="10" cy="15" r="1.5" />
+          </svg>
+        </span>
       )}
+      <CategoryIcon icon={category.icon} colour={category.colour} size={isChild ? 30 : 36} />
 
       {mode === "confirm-delete" && (
         <div className="cat-confirm">
@@ -187,10 +172,10 @@ export default function CategoryRow({
                 <button
                   className="cat-action"
                   type="button"
-                  aria-label={`Rename ${category.name}`}
-                  onClick={startEditing}
+                  aria-label={`Edit ${category.name}`}
+                  onClick={() => onEdit(category)}
                 >
-                  Rename
+                  Edit
                 </button>
                 {onAddChild && !isChild && (
                   <button

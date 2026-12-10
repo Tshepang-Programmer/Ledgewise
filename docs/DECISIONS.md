@@ -133,3 +133,38 @@ Deletion stays archive-first: only an archived category with no children can be 
 - **Trade-off:** `Sidebar` is rendered twice (a desktop copy and a drawer copy, only one visible at a time), and React state must be kept in step with the dialog's own open state.
 - **Alternative rejected:** a bottom navigation bar. Seven items plus Settings is too many for one.
 
+## D23. Services flush, routers commit
+**Decided 2026-12-07.** Functions in `app/services/` change the session (`add`, `flush`) but never call `commit`. The route decides when the unit of work is complete and commits once.
+
+- **Why:** registration must create the user and the default categories in a single transaction, and a service that commits on its own would break that. A duplicate name surfaces at `flush`, where the service rolls back and raises `DuplicateCategoryError` for the router to turn into a 409.
+- **Trade-off:** every route that changes data must remember to commit. Tests catch a missing one.
+
+## D24. Default categories: provisioning and backfill
+**Decided 2026-12-07.** `create_default_categories` runs inside registration and skips names the user already has, so running it twice adds nothing. Existing accounts get their defaults from `python -m scripts.provision_default_categories`, which only touches users with no categories at all.
+
+- **Why:** the script must never recreate a default someone has deleted later (slice 2.2).
+- **Also decided:** `parent_id` uses `ON DELETE RESTRICT` (a parent can't vanish while it has children), the classification has a database CHECK constraint, and icon and colour keys are validated by the API, not the database, so the sets can grow without a migration.
+
+
+## D25. Category icons and colours are drawn from keys in the frontend
+**Decided 2026-12-08.** `CategoryIcon` holds a map from icon key to SVG path, and CSS maps each colour key to one mid-tone that has enough contrast on both the light and dark surfaces. The tinted background is derived from the same colour with `color-mix`.
+
+- **Why:** the API stores keys only (D11), so the look is a frontend concern and a palette change touches no data.
+- **Trade-off:** one colour per key rather than a separate light and dark value. Revisit if a colour proves unreadable in a theme. An unknown key falls back to the tag icon and a neutral colour, so a key added to the API before the frontend can't break the page.
+
+## D26. Categories screen defaults
+**Decided 2026-12-08.** Income and Expenses start open, Debt and Investments start collapsed, and each section's open or closed state is remembered per browser. Rename was an inline edit on the row; **superseded in 2.4 by the edit dialog (D27)**. New categories take the default icon and colour and are changed through that dialog.
+
+- **Why:** clean by default, with detail on request (DESIGN.md). Debt and Investments are used less often than the other two.
+
+## D27. Categories are edited in one dialog, with a partial-update API
+**Decided 2026-12-10.** The row's Edit button opens a native `<dialog>` (name, parent, icon, colour, description, Archive). `PATCH /categories/{id}` is a partial update, so "not sent" means unchanged, `parent_id: null` means "move to top level", and a blank or `null` description clears it. The dialog sends only the fields that changed. Moves must stay in the same section, go under a top-level parent that is not archived (unless the category is itself archived), and never under itself; a category with children can't become a child (two levels only).
+
+- **Why:** one place to change everything, and the same rules enforced by the server whatever the UI offers. The dialog's parent dropdown only hides options the API would reject anyway.
+- **Trade-off:** more code than an inline rename, and every edit reloads the list (a move can change order and inheritance). A moved category is appended last in its new group.
+
+## D28. Reordering by drag and drop, using the browser's own API
+**Decided 2026-12-10.** Each row has a drag handle. `PUT /categories/order` takes the complete sibling group (same parent and section, archived included) in the new order and the server validates it. Dropping on a row inserts the dragged category at that position. Only siblings are valid targets, and reordering is off while a search is active. Up and down arrow buttons were built first and removed.
+
+- **Why native drag and drop:** nothing to install, and it shows how the events work.
+- **Trade-off:** it doesn't work on touch screens, and keyboard-only users have no way to reorder. Revisit with `@dnd-kit` (or Alt+Up and Alt+Down on the handle) when mobile or accessibility work starts.

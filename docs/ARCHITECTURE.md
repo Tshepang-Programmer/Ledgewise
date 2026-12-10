@@ -1,6 +1,6 @@
 # Architecture notes
 
-How Ledgewise is organised, and why. Last updated 2026-12-06 (after the signed-in shell). Update this file in the same branch as any change to the structure, and say why.
+How Ledgewise is organised, and why. Last updated 2026-12-08 (after the category foundations). Update this file in the same branch as any change to the structure, and say why.
 
 ## The big picture
 ```
@@ -21,8 +21,10 @@ backend/
     dependencies.py  get_current_user: who is making this request?
     models/          SQLAlchemy tables (user.py, later category.py, ...)
     schemas/         Pydantic request and response shapes
-    routers/         HTTP endpoints, one file per resource (auth.py, ...)
+    routers/         HTTP endpoints, one file per resource (auth.py, categories.py)
+    services/        owner-scoped queries and business rules (categories.py)
   migrations/        Alembic: env.py and versions/ (one file per schema change)
+  scripts/           one-off maintenance scripts, run as `python -m scripts.<name>`
   tests/             pytest; conftest.py builds the test database
   ruff.toml          lint and format rules
   pytest.ini         test paths
@@ -46,13 +48,17 @@ backend/
 - `conftest.py` builds tables from `Base.metadata`. That is why every model must be imported there (and in `migrations/env.py`): a model nothing imports is invisible to both.
 - Every endpoint has tests, and every user-owned resource has cross-user tests.
 
-### Planned additions (from slice 2.1)
-- `app/services/<resource>.py`: owner-scoped query and business-rule functions (for example "get this user's category or 404"). Routers call these, so the ownership rule exists once per resource. It also keeps the Phase 9 move to workspaces to a few files.
-- Default-category provisioning runs from the registration flow, so a new user never exists without categories.
+### The services layer (added in slice 2.1)
+- `app/services/<resource>.py` holds owner-scoped query and business-rule functions (for example "get this user's category or 404"). Routers call these, so the ownership rule exists once per resource. It also keeps the Phase 9 move to workspaces to a few files.
+- Services flush but never commit: the router owns the transaction (D23).
+- Default-category provisioning runs inside the registration transaction, so a new user never exists without categories (D24).
 
 ## Frontend (`frontend/src/`)
 ```
 main.tsx           mounts the app: providers wrap everything
+errors.ts          errorMessage(): the API's message, or a fallback
+categoryTree.ts    buildTree(): groups one section into parents, children, filter and search
+categoryStyles.ts  the icon and colour keys offered in the edit dialog
 App.tsx            the route table and the two guards (RequireAuth, PublicOnly)
 api.ts             the ONLY place that talks to the backend
 nav.ts             sidebar items; also generates the routes
@@ -63,9 +69,12 @@ auth/
 theme/             Light / Dark / System, remembered between visits
 components/        reusable pieces, each with its CSS beside it
   AppShell, Sidebar, AccountMenu, Icon, Logo, CardLayout, TextField,
-  SubmitButton, LinkButton, ThemeSelector
+  SubmitButton, LinkButton, ThemeSelector,
+  CategoryIcon, CategoryRow, CategorySection, AddCategoryForm,
+  EditCategoryDialog
 hooks/             useFormSubmit, useDismiss (close a popup on an outside
-                   press or Escape)
+                   press or Escape), useLocalStorageState (a useState that
+                   remembers its value between visits)
 pages/             one component per screen (LoginPage, RegisterPage,
                    PlaceholderPage, later CategoriesPage ...)
 ```
@@ -78,6 +87,16 @@ pages/             one component per screen (LoginPage, RegisterPage,
 - **The shell is a layout route.** `AppShell` renders the sidebar and an `<Outlet />`, and every signed-in page appears inside it. Public pages sit outside it, so login never shows the sidebar.
 - **Small screens use a drawer built on the native `<dialog>` element.** Below 860px the persistent sidebar is hidden and a top bar with a menu button opens the same `Sidebar` inside a modal `<dialog>`. The browser provides the focus trap, Escape to close, the dimmed backdrop and returning focus to the menu button, so we write far less accessibility code. The trade-off is that `Sidebar` renders twice (one copy visible at a time), and the app keeps its own `drawerOpen` state in step with the dialog (D22).
 - **`nav.ts` drives both the sidebar and the routes.** A new page is one line in one place. The trade-off is that a page with real content needs a small exception to the generic placeholder route.
+
+### How a data page is built (CategoriesPage is the pattern)
+- The **page owns the data**: it loads from `api.ts`, holds the list in state, and exposes `create`, `update`, `archive` and `reorder` handlers that call the API and then update that state. Child components receive data and callbacks through props and never call `fetch`.
+- Loading uses an effect with a `cancelled` flag, so a stale response (React StrictMode runs effects twice in development) can't overwrite newer state. A page-level status (`loading`, `error`, `ready`) drives what is shown, and a failed load has a Try again button.
+- Mutations wait for the server's answer, then update local state with the returned object. Nothing is shown as saved until it is.
+- Display preferences (which sections are open) go through `useLocalStorageState` (D12).
+- The page owns `editing` (which category's dialog is open), the search text and the drag handlers. After archive, restore, edit and reorder it reloads the list, because one action can change several rows.
+- Filtering and search are client-side in `buildTree`. Search forces sections and parents open and turns reordering off.
+- Drag state lives in `CategorySection`; rows only report events and show the drop line.
+- Icon and colour keys from the API are drawn by `CategoryIcon`: the key picks an SVG path and a `data-colour` attribute that CSS maps to a colour (D25).
 
 ### Styling
 - **Design tokens in `index.css`**: every colour, radius and shadow is a CSS variable, with the dark values under `[data-theme="dark"]`. Components read tokens and never hard-code colours, so a theme or brand change is edited once (D10).
@@ -104,6 +123,7 @@ pages/             one component per screen (LoginPage, RegisterPage,
 Update `PLAN.md` for status, `DECISIONS.md` if a choice was made, and this file if the structure changed.
 
 ## Known limitations (on purpose, for now)
+- Category reordering by drag works with a mouse only: no touch or keyboard route yet (D28).
 - The token lives in `localStorage` and there are no refresh tokens (D5). Hardening, Phase 7.
 - Pressing Escape while the account menu is open inside the mobile drawer closes both the menu and the drawer.
-- No global handling of a token that expires mid-session; it will come when pages make data requests.
+- No global handling of a token that expires mid-session. Pages now make data requests, so an expired token shows an error on the Categories page instead of redirecting to login. Fix in Phase 7, or sooner if it annoys.

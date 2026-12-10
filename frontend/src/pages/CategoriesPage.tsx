@@ -5,12 +5,15 @@ import {
   createCategory,
   deleteCategory,
   listCategories,
-  renameCategory,
+  reorderCategories,
   restoreCategory,
+  updateCategory,
+  type CategoryChanges,
   type Category,
   type Classification,
 } from "../api";
 import { buildTree, type Filter } from "../categoryTree";
+import EditCategoryDialog from "../components/EditCategoryDialog";
 import CategorySection from "../components/CategorySection";
 import { errorMessage } from "../errors";
 import { useLocalStorageState } from "../hooks/useLocalStorageState";
@@ -49,6 +52,8 @@ export default function CategoriesPage() {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [editing, setEditing] = useState<Category | null>(null);
+  const [searchText, setSearchText] = useState("");
   const [saved, setSaved] = useLocalStorageState<Partial<Record<Classification, boolean>>>(
     "ledgewise.categories.expanded",
     {},
@@ -65,6 +70,8 @@ export default function CategoriesPage() {
   // Saved choices win; anything not chosen yet uses the default.
   const expanded = { ...DEFAULT_EXPANDED, ...saved };
   const filter: Filter = isFilter(savedFilter) ? savedFilter : "active";
+  const search = searchText.trim().toLowerCase();
+  const searching = search !== "";
 
   useEffect(() => {
     let cancelled = false;
@@ -111,9 +118,37 @@ export default function CategoriesPage() {
     setCategories((current) => [...current, created]);
   }
 
-  async function handleRename(id: number, name: string) {
-    const updated = await renameCategory(id, name);
-    setCategories((current) => current.map((item) => (item.id === id ? updated : item)));
+  async function handleUpdate(id: number, changes: CategoryChanges) {
+    await updateCategory(id, changes);
+    // A move can change sort order and inheritance, so reload.
+    await refreshList();
+  }
+
+  // Drag and drop: take the dragged category out of its sibling group and put it
+  // at the target's position. Failures show in the notice bar.
+  async function handleDrop(dragged: Category, target: Category) {
+    const group = sortedGroup(dragged);
+    const without = group.filter((id) => id !== dragged.id);
+    const targetIndex = group.indexOf(target.id);
+    if (targetIndex === -1) return;
+    without.splice(targetIndex, 0, dragged.id);
+    try {
+      await reorderCategories(without);
+      await refreshList();
+    } catch (requestError) {
+      setNotice({ message: errorMessage(requestError, "Could not reorder. Please try again.") });
+    }
+  }
+
+  // Ids of a category's whole sibling group (archived included), in order.
+  function sortedGroup(category: Category): number[] {
+    return categories
+      .filter(
+        (item) =>
+          item.parent_id === category.parent_id && item.classification === category.classification,
+      )
+      .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+      .map((item) => item.id);
   }
 
   // "Gym" archived. / "Gym" and 3 subcategories archived.
@@ -179,6 +214,17 @@ export default function CategoriesPage() {
         </div>
       </header>
 
+      <div className="categories-search">
+        <input
+          className="cat-input categories-search-input"
+          type="search"
+          aria-label="Search categories"
+          placeholder="Search categories"
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+        />
+      </div>
+
       {notice && (
         <div className="categories-notice" role="status">
           <span className="categories-notice-text">{notice.message}</span>
@@ -209,27 +255,48 @@ export default function CategoriesPage() {
           const { rows, count } = buildTree(
             categories.filter((item) => item.classification === classification),
             filter,
+            search,
           );
+          if (searching && count === 0) return null;
           return (
             <CategorySection
               key={classification}
               label={label}
               rows={rows}
               count={count}
-              expanded={expanded[classification]}
+              expanded={searching || expanded[classification]}
               canAdd={filter !== "archived"}
               emptyText={filter === "archived" ? "No archived categories here." : "Nothing here yet."}
-              isParentExpanded={(id) => openParents.includes(id)}
+              isParentExpanded={(id) => searching || openParents.includes(id)}
               onSetParentExpanded={setParentExpanded}
               onToggle={() => toggle(classification)}
               onCreate={(name, parentId) => handleCreate(classification, name, parentId)}
-              onRename={handleRename}
+              onEdit={setEditing}
+              onDropOn={handleDrop}
+              canReorder={!searching}
               onArchive={handleArchive}
               onRestore={handleRestore}
               onDelete={handleDelete}
             />
           );
         })}
+
+      {status === "ready" && searching && SECTIONS.every(({ classification }) => buildTree(
+        categories.filter((item) => item.classification === classification), filter, search,
+      ).count === 0) && (
+        <p className="categories-message">Nothing matches “{searchText.trim()}”.</p>
+      )}
+
+      {editing && (
+        <EditCategoryDialog
+          key={editing.id}
+          category={editing}
+          categories={categories}
+          onClose={() => setEditing(null)}
+          onSave={handleUpdate}
+          onArchive={handleArchive}
+        />
+      )}
     </>
   );
 }

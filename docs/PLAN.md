@@ -1,6 +1,6 @@
 # Ledgewise plan
 
-Last updated 2026-12-06. Update the status table at the end of every phase or slice.
+Last updated 2026-12-10. Update the status table at the end of every phase or slice.
 
 ## Roadmap
 
@@ -8,7 +8,7 @@ Last updated 2026-12-06. Update the status table at the end of every phase or sl
 |---|---|---|---|
 | 0 | Foundation: repo, Postgres, FastAPI skeleton, Alembic, pytest, React page calling the API | Mixed | Done |
 | 1 | Auth, backend and UI: register, login (JWT), `/auth/me`, themed login and register pages | Mixed | Done |
-| 2 | Categories: four classifications, nesting, lifecycle, customisation | Build, with explanation | In progress (slice 2.0 done; slice 2.1 next) |
+| 2 | Categories: four classifications, nesting, lifecycle, customisation | Build, with explanation | Done |
 | 3 | Transactions: the core feature | Build, with explanation | |
 | 4 | Payment Planner: scheduled bills, debt repayments, investment contributions | Mixed | New |
 | 5 | Budgets and savings goals | Mixed | |
@@ -28,12 +28,16 @@ Enterprise work (9 to 11) starts only after a personal v1 is deployed and in dai
 | Slice | Delivers | Done when |
 |---|---|---|
 | **2.0 Signed-in shell** | Routing, sidebar navigation (Dashboard, Transactions, Payment Planner, Categories, Budgets, Savings Goals, Analytics, with only Categories live), account menu with logout, empty placeholder pages | You can log in, land in the shell, switch pages and log out; works in all three themes |
-| **2.1 Foundations** | Category model with every spec attribute, migration, default categories at registration, a one-off script for the existing account, list/create/rename API (tests first), the four-section UI | A new user sees the defaults; you can create and rename categories in the browser; cross-user tests pass |
+| **2.1 Foundations** (2.1a backend, 2.1b screen) | Category model with every spec attribute, migration, default categories at registration, a one-off script for the existing account, list/create/rename API (tests first), the four-section UI | A new user sees the defaults; you can create and rename categories in the browser; cross-user tests pass |
 | **2.2 Lifecycle** | Archive (cascading to descendants), restore (cascading, parent first), delete of categories without transactions, Archived/All filter | Archived categories are hidden by default and restorable; deletion refuses when unsafe |
 | **2.3 Hierarchy** | Parents and children, classification inheritance, cycle prevention, tree view with expand/collapse | Invalid parents and cycles are rejected by tests; the tree works in the UI |
 | **2.4 Customisation** | Icon, colour and description editing, reordering, search, saved display preferences | The edit dialog works as in the mockup; order and view settings persist |
 
-Slice 2.0 is a proposal that follows from the UI spec: the categories screen lives inside the sidebar shell, and the frontend currently has only the login and register pages.
+**Phase 2 was finished on 2026-12-10** (all slices 2.0 to 2.4 done, 101 backend tests passing). Slice 2.4 delivered the edit dialog, drag-and-drop reordering (arrows were tried and removed) and search. Saved display preferences cover open sections, open parents and the filter. Delete-with-transactions waits for Phase 3.
+
+Slice 2.1a (backend) was finished on 2026-12-08: categories table with two partial unique indexes and a CHECK on classification, 26 default categories at registration, list/create/rename API, provisioning script, 22 tests. Slice 2.1b adds the four-section screen.
+
+Slice 2.0 was finished on 2026-12-07: routing with login guards, the sidebar shell with placeholder pages, the account menu (`useDismiss`) and a mobile navigation drawer built on `<dialog>` (D22).
 
 ## Phase 3: Transactions
 `user_id`, signed `amount_cents` (negative is money out, D15), date, description, and an optional category (`ON DELETE SET NULL`). Index for listing by date. Filters (date range, category) and pagination. Add/edit form.
@@ -63,5 +67,8 @@ Also in this phase:
 - [ ] Move the virtual environment inside the project (`backend/.venv`) and add it to `.gitignore`. It currently lives outside the repo.
 - [ ] Replace the weak `JWT_SECRET` in `.env` with a random one (see README).
 - [ ] Confirm `.env.example` lists every variable.
-- [ ] Merge `feature/auth-frontend` into `main` and create `feature/categories` if not done.
-- [ ] Copy these docs into the repo and commit them on a `feature/docs-refresh` branch, merging with the existing `docs/PLAN.md` first.
+- [x] Merge `feature/auth-frontend` into `main`.
+- [ ] Commit slice 2.4 on `feature/category-customisation`, merge it into `main` (no direct commits to main), then start Phase 3 on a fresh branch.
+- [ ] Tidy: move the shared `.cat-input` and `.cat-button` styles out of `CategorySection.css` into a shared forms stylesheet; set `echo=False` on the SQLAlchemy engine; deduplicate the test helpers across test files.
+- [ ] Optional, and only after asking: delete the stale remote branch `Laptop/feature/categories`.
+- [x] Docs copied into the repo and committed.

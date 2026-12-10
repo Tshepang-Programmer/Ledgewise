@@ -72,10 +72,10 @@ Categories describe financial activity but do not decide accounting treatment. L
 |---|---|---|
 | 2.1 | `POST /categories` | 201 with the new category; 409 on a duplicate name |
 | 2.1 | `GET /categories` | 200, the user's categories (filters added later: archived, classification, search) |
-| 2.1 | `PATCH /categories/{id}` | 200 with the updated category (name in 2.1; other fields in 2.4) |
+| 2.1 | `PATCH /categories/{id}` | 200 with the updated category (name in 2.1; icon, colour, description and parent in 2.4) |
 | 2.2 | archive, restore, `DELETE /categories/{id}` | to be defined at the start of 2.2 |
 | 2.3 | `PATCH` accepts `parent_id` | 200, or 400/409 on a cycle or mismatch |
-| 2.4 | reorder, search | to be defined at the start of 2.4 |
+| 2.4 | `PUT /categories/order` | the complete sibling group in the new order; search is client-side (D27, D28) |
 
 Provisioning of defaults happens inside the registration transaction, so a new user never exists without categories.
 

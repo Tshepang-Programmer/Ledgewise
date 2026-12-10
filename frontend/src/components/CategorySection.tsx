@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import type { Category } from "../api";
 import type { TreeRow } from "../categoryTree";
 import AddCategoryForm from "./AddCategoryForm";
-import CategoryRow from "./CategoryRow";
+import CategoryRow, { type RowDnd } from "./CategoryRow";
 import Icon from "./Icon";
 import "./CategorySection.css";
 
@@ -18,7 +18,9 @@ type CategorySectionProps = {
   onSetParentExpanded: (id: number, open: boolean) => void;
   onToggle: () => void;
   onCreate: (name: string, parentId?: number) => Promise<void>;
-  onRename: (id: number, name: string) => Promise<void>;
+  onEdit: (category: Category) => void;
+  canReorder: boolean;
+  onDropOn: (dragged: Category, target: Category) => Promise<void>;
   onArchive: (category: Category) => Promise<void>;
   onRestore: (category: Category) => Promise<void>;
   onDelete: (category: Category) => Promise<void>;
@@ -35,7 +37,9 @@ export default function CategorySection({
   onSetParentExpanded,
   onToggle,
   onCreate,
-  onRename,
+  onEdit,
+  canReorder,
+  onDropOn,
   onArchive,
   onRestore,
   onDelete,
@@ -47,7 +51,58 @@ export default function CategorySection({
   // under a particular parent (its id), or none.
   const [addingTo, setAddingTo] = useState<"top" | number | null>(null);
 
-  const rowActions = { onRename, onArchive, onRestore, onDelete };
+  const rowActions = { onEdit, onArchive, onRestore, onDelete };
+
+  // Drag and drop. `dragged` is the category being dragged; `overId` is the row
+  // it is currently hovering over. Only rows in the same sibling group are valid targets.
+  const [dragged, setDragged] = useState<Category | null>(null);
+  const [overId, setOverId] = useState<number | null>(null);
+
+  function endDrag() {
+    setDragged(null);
+    setOverId(null);
+  }
+
+  function dndProps(siblings: Category[], index: number): { dnd?: RowDnd } {
+    if (!canReorder) return {};
+    const item = siblings[index];
+    const valid = dragged !== null && dragged.id !== item.id && dragged.parent_id === item.parent_id;
+    let dropPosition: RowDnd["dropPosition"] = null;
+    if (valid && overId === item.id) {
+      const from = siblings.findIndex((sibling) => sibling.id === dragged.id);
+      dropPosition = from < index ? "after" : "before";
+    }
+    return {
+      dnd: {
+        isDragging: dragged?.id === item.id,
+        dropPosition,
+        onDragStart: (event, row) => {
+          event.stopPropagation();
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", String(item.id)); // Firefox needs data to start a drag
+          if (row) event.dataTransfer.setDragImage(row, 16, 24);
+          setDragged(item);
+        },
+        onDragEnd: endDrag,
+        onDragOver: (event) => {
+          if (!valid) return; // not preventing default = "can't drop here"
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = "move";
+          setOverId(item.id);
+        },
+        onDrop: (event) => {
+          if (!valid || !dragged) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const source = dragged;
+          endDrag();
+          void onDropOn(source, item);
+        },
+      },
+    };
+  }
+  const parents = rows.map((row) => row.parent);
 
   return (
     <section className="cat-section" aria-labelledby={headingId}>
@@ -72,7 +127,7 @@ export default function CategorySection({
           <p className="cat-empty">{emptyText}</p>
         ) : (
           <ul className="cat-list">
-            {rows.map(({ parent, children }) => {
+            {rows.map(({ parent, children }, parentIndex) => {
               const open = isParentExpanded(parent.id);
               const showChildren = open && children.length > 0;
               return (
@@ -86,6 +141,7 @@ export default function CategorySection({
                       onSetParentExpanded(parent.id, true);
                       setAddingTo(parent.id);
                     }}
+                    {...dndProps(parents, parentIndex)}
                     {...rowActions}
                   />
 
@@ -93,9 +149,14 @@ export default function CategorySection({
                     <div className="cat-children">
                       {showChildren && (
                         <ul className="cat-list">
-                          {children.map((child) => (
+                          {children.map((child, childIndex) => (
                             <li key={child.id}>
-                              <CategoryRow category={child} isChild {...rowActions} />
+                              <CategoryRow
+                                category={child}
+                                isChild
+                                {...dndProps(children, childIndex)}
+                                {...rowActions}
+                              />
                             </li>
                           ))}
                         </ul>

@@ -160,8 +160,12 @@ Tests (pytest) call the FastAPI app directly. Ruff keeps the Python tidy; the li
 
 ### The native `<dialog>` element
 - **What:** a built-in browser element for dialogs and drawers. **How:** `dialog.showModal()` opens it as a **modal**: the browser dims the page behind it (`::backdrop`), makes the rest of the page inert, traps keyboard focus inside, closes on Escape, and returns focus to the element that opened it. `dialog.close()` closes it, and a `close` event fires either way.
-- **Why:** that is a lot of accessibility behaviour for free. **In Ledgewise:** the mobile navigation drawer in `AppShell`.
+- **Why:** that is a lot of accessibility behaviour for free. **In Ledgewise:** the mobile navigation drawer in `AppShell` and the category edit dialog.
 - **Trap:** the browser owns the open state, so React state has to be kept in step with it (an effect calls `showModal()` or `close()`, and the `onClose` event updates state).
+
+### HTML drag and drop
+- **What:** built-in browser events for dragging: `dragstart` and `dragend` on the dragged element, `dragover` and `drop` on targets. **Key rule:** a target only accepts a drop if its `dragover` handler calls `event.preventDefault()`. Firefox also needs `dataTransfer.setData` before a drag starts.
+- **In Ledgewise:** the category drag handle (D28). **Trap:** no touch support; libraries like `@dnd-kit` fill that gap.
 
 ### Fontsource (Inter)
 - **What:** npm packages that bundle fonts. **Why:** self-hosting means no third-party request and no layout shift.
