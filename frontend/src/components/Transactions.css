@@ -1,0 +1,270 @@
+/* frontend/src/components/Transactions.css */
+
+/* Day groups and rows */
+.tx-group {
+  margin-bottom: 24px;
+}
+
+.tx-group-heading {
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.tx-list {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.tx-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.tx-row + .tx-row {
+  border-top: 1px solid var(--color-border);
+}
+
+.tx-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tx-description {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tx-category {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.tx-amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tx-amount[data-direction="in"] {
+  color: var(--color-success);
+}
+
+/* Edit and Delete show on hover or keyboard focus, and always on touch screens. */
+.tx-actions {
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.tx-row:hover .tx-actions,
+.tx-row:focus-within .tx-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tx-actions {
+    opacity: 1;
+  }
+}
+
+.tx-action {
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.tx-action:hover {
+  background: var(--color-background-secondary);
+  color: var(--color-text-primary);
+}
+
+.tx-action-danger:hover {
+  color: var(--color-danger);
+}
+
+.tx-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tx-confirm-text {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.tx-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}
+
+/* Buttons and inputs (the Categories screen has its own copies; see the tidy-up note in PLAN.md) */
+.tx-button {
+  padding: 8px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tx-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.tx-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.tx-button-quiet {
+  border-color: var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text-primary);
+}
+
+.tx-button-quiet:hover:not(:disabled) {
+  background: var(--color-background-secondary);
+}
+
+.tx-button-danger {
+  background: var(--color-danger);
+  color: var(--color-on-primary);
+}
+
+.tx-button-danger:hover:not(:disabled) {
+  background: var(--color-danger);
+  filter: brightness(0.92);
+}
+
+.tx-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-input);
+  color: var(--color-text-primary);
+  font: inherit;
+}
+
+.tx-input:focus-visible {
+  outline: 3px solid var(--color-focus-ring);
+  outline-offset: 0;
+}
+
+/* Add / edit dialog */
+.tx-dialog {
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+
+.tx-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.tx-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.tx-dialog-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.tx-direction {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background-secondary);
+}
+
+.tx-direction-button {
+  padding: 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tx-direction-button[aria-pressed="true"] {
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-card);
+}
+
+.tx-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.tx-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.tx-field-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.tx-field-optional {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.tx-dialog-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tx-amount[data-direction="out"] {
+  color: var(--color-danger);
+}
+
+@media (max-width: 480px) {
+  .tx-field-row {
+    grid-template-columns: 1fr;
+  }
+}

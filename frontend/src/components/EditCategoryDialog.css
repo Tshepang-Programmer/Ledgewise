@@ -171,3 +171,10 @@
     grid-template-columns: repeat(4, 1fr);
   }
 }
+
+.cat-handle { display: grid; place-items: center; width: 20px; height: 32px; color: var(--color-text-muted); cursor: grab; touch-action: none; }
+.cat-handle:hover { color: var(--color-text-primary); }
+.cat-handle:active { cursor: grabbing; }
+.cat-row[data-dragging="true"] { opacity: 0.4; }
+.cat-row[data-drop="before"] { box-shadow: 0 -2px 0 0 var(--color-primary-bright); }
+.cat-row[data-drop="after"] { box-shadow: 0 2px 0 0 var(--color-primary-bright); }

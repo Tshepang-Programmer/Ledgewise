@@ -9,6 +9,7 @@ import { NAV_ITEMS, SETTINGS_ITEM } from "./nav";
 import LoginPage from "./pages/LoginPage";
 import PlaceholderPage from "./pages/PlaceholderPage";
 import RegisterPage from "./pages/RegisterPage";
+import TransactionsPage from "./pages/TransactionsPage";
 
 const PAGES = [...NAV_ITEMS, SETTINGS_ITEM];
 
@@ -22,6 +23,7 @@ function RequireAuth() {
 // Pages with real content. Everything else still shows the placeholder.
 const REAL_PAGES: Record<string, ReactElement> = {
   "/categories": <CategoriesPage />,
+  "/transactions": <TransactionsPage />,
 };
 
 // Only logged-out users get past this. Logged-in users go to the app.

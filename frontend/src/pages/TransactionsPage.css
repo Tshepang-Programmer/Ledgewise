@@ -1,0 +1,174 @@
+/* frontend/src/components/EditCategoryDialog.css */
+.cat-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface-elevated);
+  color: var(--color-text-primary);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+}
+
+.cat-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.cat-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.cat-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cat-dialog-title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.cat-dialog-subtitle {
+  margin: 4px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.cat-dialog-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.cat-dialog-close:hover {
+  background: var(--color-background-secondary);
+}
+
+.cat-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cat-field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.cat-field-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.cat-field-optional {
+  color: var(--color-text-secondary);
+  font-weight: 400;
+}
+
+.cat-readonly {
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+}
+
+.cat-hint {
+  margin: -8px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.cat-textarea {
+  resize: vertical;
+  font: inherit;
+}
+
+.cat-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+
+.cat-pick,
+.cat-swatch-button {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.cat-pick:hover,
+.cat-swatch-button:hover {
+  background: var(--color-background-secondary);
+}
+
+.cat-pick[aria-pressed="true"],
+.cat-swatch-button[aria-pressed="true"] {
+  border-color: var(--color-text-primary);
+}
+
+.cat-pick:disabled,
+.cat-swatch-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.cat-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cat-dialog-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.cat-dialog-archive {
+  margin-right: auto;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-danger);
+  font: inherit;
+  cursor: pointer;
+}
+
+.cat-dialog-archive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+}
+
+.cat-dialog-footer .cat-dialog-cancel:first-child {
+  margin-left: auto;
+}
+
+@media (max-width: 480px) {
+  .cat-field-row {
+    grid-template-columns: 1fr;
+  }
+  .cat-pick-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}

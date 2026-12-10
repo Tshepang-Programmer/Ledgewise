@@ -157,3 +157,47 @@ export function reorderCategories(ids: number[]): Promise<Category[]> {
     body: JSON.stringify({ ids }),
   });
 }
+
+export type Transaction = {
+  id: number;
+  amount_cents: number;
+  occurred_on: string; // "YYYY-MM-DD"
+  description: string;
+  category_id: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TransactionInput = {
+  amount_cents: number;
+  occurred_on: string;
+  description: string;
+  category_id: number | null;
+};
+
+export function listTransactions(): Promise<Transaction[]> {
+  return request<Transaction[]>("/transactions");
+}
+
+export function createTransaction(input: TransactionInput): Promise<Transaction> {
+  return request<Transaction>("/transactions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateTransaction(
+  id: number,
+  changes: Partial<TransactionInput>,
+): Promise<Transaction> {
+  return request<Transaction>(`/transactions/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  });
+}
+
+export function deleteTransaction(id: number): Promise<void> {
+  return request<void>(`/transactions/${id}`, { method: "DELETE" });
+}
