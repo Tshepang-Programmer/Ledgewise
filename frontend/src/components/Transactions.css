@@ -60,6 +60,10 @@
   color: var(--color-success);
 }
 
+.tx-amount[data-direction="out"] {
+  color: var(--color-danger);
+}
+
 /* Edit and Delete show on hover or keyboard focus, and always on touch screens. */
 .tx-actions {
   display: flex;
@@ -259,12 +263,52 @@
   gap: 8px;
 }
 
-.tx-amount[data-direction="out"] {
-  color: var(--color-danger);
-}
-
 @media (max-width: 480px) {
   .tx-field-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* Filter bar */
+.tx-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.tx-filters-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tx-search {
+  flex: 1;
+  min-width: 200px;
+  max-width: 360px;
+}
+
+.tx-filters-more {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background-secondary);
+}
+
+.tx-filter {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tx-filter-label {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }

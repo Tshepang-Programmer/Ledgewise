@@ -1,7 +1,8 @@
 // frontend/src/components/TransactionDialog.tsx
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
 
-import type { Category, Classification, Transaction, TransactionInput } from "../api";
+import type { Category, Transaction, TransactionInput } from "../api";
+import { groupCategoryOptions } from "../categoryOptions";
 import { CLASSIFICATION_LABELS } from "../categoryStyles";
 import { errorMessage } from "../errors";
 import { centsToInput, parseRand } from "../money";
@@ -15,33 +16,6 @@ type TransactionDialogProps = {
   onClose: () => void;
   onSave: (changes: Partial<TransactionInput>) => Promise<void>;
 };
-
-const SECTION_ORDER: Classification[] = ["income", "expense", "debt", "investment"];
-
-type CategoryOption = { id: number; label: string };
-
-// Active categories grouped by section, a subcategory shown as "Parent › Child".
-// A transaction that already sits in an archived category keeps it as an option,
-// otherwise the select could not show where it currently is.
-function optionsFor(
-  categories: Category[],
-  currentId: number | null,
-): { classification: Classification; options: CategoryOption[] }[] {
-  const byId = new Map(categories.map((category) => [category.id, category]));
-  const usable = categories.filter((category) => !category.is_archived || category.id === currentId);
-
-  return SECTION_ORDER.map((classification) => {
-    const inSection = usable
-      .filter((category) => category.classification === classification)
-      .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
-    const options = inSection.map((category) => {
-      const parent = category.parent_id === null ? undefined : byId.get(category.parent_id);
-      const base = parent ? `${parent.name} › ${category.name}` : category.name;
-      return { id: category.id, label: category.is_archived ? `${base} (archived)` : base };
-    });
-    return { classification, options };
-  }).filter((group) => group.options.length > 0);
-}
 
 export default function TransactionDialog({
   transaction,
@@ -120,7 +94,13 @@ export default function TransactionDialog({
     }
   }
 
-  const groups = optionsFor(categories, transaction?.category_id ?? null);
+  // An archived category can't be picked for new transactions, but a transaction
+  // already in one keeps it as an option so the select can show where it is.
+  const currentCategoryId = transaction?.category_id ?? null;
+  const groups = groupCategoryOptions(
+    categories,
+    (category) => !category.is_archived || category.id === currentCategoryId,
+  );
 
   return (
     <dialog

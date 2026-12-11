@@ -175,8 +175,31 @@ export type TransactionInput = {
   category_id: number | null;
 };
 
-export function listTransactions(): Promise<Transaction[]> {
-  return request<Transaction[]>("/transactions");
+export type TransactionPage = { items: Transaction[]; total: number };
+
+// What the list can be narrowed to. `category` is a category id as text, or
+// "none" for uncategorised; `from` and `to` are "YYYY-MM-DD".
+export type TransactionFilters = {
+  q?: string;
+  from?: string;
+  to?: string;
+  category?: string;
+  direction?: "in" | "out";
+};
+
+export function listTransactions(
+  filters: TransactionFilters = {},
+  offset = 0,
+  limit = 50,
+): Promise<TransactionPage> {
+  const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+  if (filters.q) params.set("q", filters.q);
+  if (filters.from) params.set("from", filters.from);
+  if (filters.to) params.set("to", filters.to);
+  if (filters.direction) params.set("direction", filters.direction);
+  if (filters.category === "none") params.set("uncategorised", "true");
+  else if (filters.category) params.set("category_id", filters.category);
+  return request<TransactionPage>(`/transactions?${params.toString()}`);
 }
 
 export function createTransaction(input: TransactionInput): Promise<Transaction> {
