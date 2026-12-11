@@ -1,5 +1,8 @@
 # backend/app/routers/transactions.py
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import date
+from typing import Literal
+
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db import get_db
@@ -8,6 +11,7 @@ from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.transaction import (
     TransactionCreate,
+    TransactionPage,
     TransactionRead,
     TransactionUpdate,
 )
@@ -24,11 +28,49 @@ def get_owned_transaction(db: Session, user: User, transaction_id: int) -> Trans
     return transaction
 
 
-@router.get("", response_model=list[TransactionRead])
+@router.get("", response_model=TransactionPage)
 def list_transactions(
-    db: Session = Depends(get_db), current_user: User = Depends(get_current_user)
-) -> list[Transaction]:
-    return transaction_service.list_transactions(db, current_user.id)
+    date_from: date | None = Query(default=None, alias="from"),
+    date_to: date | None = Query(default=None, alias="to"),
+    category_id: int | None = None,
+    uncategorised: bool = False,
+    direction: Literal["in", "out"] | None = None,
+    q: str | None = Query(default=None, max_length=100),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, object]:
+    if date_from is not None and date_to is not None and date_from > date_to:
+        raise HTTPException(
+            status_code=422, detail="The from date must be on or before the to date"
+        )
+    if category_id is not None and uncategorised:
+        raise HTTPException(
+            status_code=422, detail="Choose a category or uncategorised, not both"
+        )
+
+    category_ids = None
+    if category_id is not None:
+        try:
+            category_ids = transaction_service.category_filter_ids(
+                db, current_user.id, category_id
+            )
+        except transaction_service.CategoryNotFoundError:
+            raise HTTPException(status_code=404, detail="Category not found") from None
+
+    filters = transaction_service.TransactionFilters(
+        date_from=date_from,
+        date_to=date_to,
+        category_ids=category_ids,
+        uncategorised=uncategorised,
+        direction=direction,
+        search=q.strip() if q and q.strip() else None,
+    )
+    items, total = transaction_service.list_transactions(
+        db, current_user.id, filters, limit, offset
+    )
+    return {"items": items, "total": total}
 
 
 @router.post("", response_model=TransactionRead, status_code=201)

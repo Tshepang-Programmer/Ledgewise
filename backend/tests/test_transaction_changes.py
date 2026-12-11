@@ -1,3 +1,4 @@
+# backend/tests/test_transaction_changes.py
 import pytest
 from fastapi.testclient import TestClient
 
@@ -210,7 +211,7 @@ def test_delete_a_transaction(client: TestClient) -> None:
     assert (
         client.get(f"/transactions/{created['id']}", headers=headers).status_code == 404
     )
-    assert client.get("/transactions", headers=headers).json() == []
+    assert client.get("/transactions", headers=headers).json()["items"] == []
 
 
 def test_delete_leaves_the_category_alone(client: TestClient) -> None:
@@ -231,7 +232,7 @@ def test_delete_only_removes_the_one_transaction(client: TestClient) -> None:
 
     client.delete(f"/transactions/{remove['id']}", headers=headers)
 
-    remaining = client.get("/transactions", headers=headers).json()
+    remaining = client.get("/transactions", headers=headers).json()["items"]
     assert [item["id"] for item in remaining] == [keep["id"]]
 
 

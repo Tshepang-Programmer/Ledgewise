@@ -124,7 +124,7 @@ def test_list_is_newest_first(client: TestClient) -> None:
 
     names = [
         item["description"]
-        for item in client.get("/transactions", headers=headers).json()
+        for item in client.get("/transactions", headers=headers).json()["items"]
     ]
 
     assert names == ["newest", "older, added later", "older"]
@@ -133,7 +133,7 @@ def test_list_is_newest_first(client: TestClient) -> None:
 def test_list_is_empty_for_a_new_user(client: TestClient) -> None:
     headers = auth_headers(client, "alice@example.com")
 
-    assert client.get("/transactions", headers=headers).json() == []
+    assert client.get("/transactions", headers=headers).json()["items"] == []
 
 
 def test_read_one_transaction(client: TestClient) -> None:
@@ -157,10 +157,10 @@ def test_cannot_see_another_users_transactions(client: TestClient) -> None:
     bob = auth_headers(client, "bob@example.com")
     transaction_id = add(client, alice).json()["id"]
 
-    assert client.get("/transactions", headers=bob).json() == []
+    assert client.get("/transactions", headers=bob).json()["items"] == []
     assert client.get(f"/transactions/{transaction_id}", headers=bob).status_code == 404
     # Alice still sees her own.
-    assert len(client.get("/transactions", headers=alice).json()) == 1
+    assert len(client.get("/transactions", headers=alice).json()["items"]) == 1
 
 
 def test_cannot_use_another_users_category(client: TestClient) -> None:
@@ -171,7 +171,7 @@ def test_cannot_use_another_users_category(client: TestClient) -> None:
     response = add(client, bob, category_id=alices_category)
 
     assert response.status_code == 404
-    assert client.get("/transactions", headers=bob).json() == []
+    assert client.get("/transactions", headers=bob).json()["items"] == []
 
 
 def test_unknown_category_is_404(client: TestClient) -> None:
@@ -188,7 +188,7 @@ def test_cannot_use_an_archived_category(client: TestClient) -> None:
     response = add(client, headers, category_id=category_id)
 
     assert response.status_code == 409
-    assert client.get("/transactions", headers=headers).json() == []
+    assert client.get("/transactions", headers=headers).json()["items"] == []
 
 
 def test_category_with_transactions_cannot_be_deleted_yet(client: TestClient) -> None:

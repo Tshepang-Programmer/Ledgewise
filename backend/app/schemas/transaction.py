@@ -62,3 +62,10 @@ class TransactionRead(BaseModel):
     category_id: int | None
     created_at: datetime
     updated_at: datetime
+
+
+class TransactionPage(BaseModel):
+    """One page of the list, plus how many transactions match in total."""
+
+    items: list[TransactionRead]
+    total: int
