@@ -1,3 +1,4 @@
+// frontend/src/components/CategoryRow.tsx
 import { useState, type DragEvent } from "react";
 
 import type { Category } from "../api";
@@ -27,10 +28,9 @@ type CategoryRowProps = {
   onEdit: (category: Category) => void;
   onArchive: (category: Category) => Promise<void>;
   onRestore: (category: Category) => Promise<void>;
-  onDelete: (category: Category) => Promise<void>;
+  // Opens the delete dialog; the dialog does the confirming and the deleting.
+  onDelete: (category: Category) => void;
 };
-
-type Mode = "view" | "confirm-delete";
 
 export default function CategoryRow({
   category,
@@ -45,7 +45,6 @@ export default function CategoryRow({
   onRestore,
   onDelete,
 }: CategoryRowProps) {
-  const [mode, setMode] = useState<Mode>("view");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [rowElement, setRowElement] = useState<HTMLDivElement | null>(null);
@@ -63,11 +62,6 @@ export default function CategoryRow({
     } finally {
       setBusy(false);
     }
-  }
-
-  function backToView() {
-    setMode("view");
-    setError("");
   }
 
   return (
@@ -96,7 +90,7 @@ export default function CategoryRow({
         ) : (
           <span className="cat-row-toggle-spacer" aria-hidden="true" />
         ))}
-      {dnd && mode === "view" && (
+      {dnd && (
         <span
           className="cat-handle"
           draggable
@@ -115,92 +109,66 @@ export default function CategoryRow({
       )}
       <CategoryIcon icon={category.icon} colour={category.colour} size={isChild ? 30 : 36} />
 
-      {mode === "confirm-delete" && (
-        <div className="cat-confirm">
-          <p className="cat-confirm-text">
-            Delete “{category.name}” permanently? This can’t be undone.
-          </p>
-          <button
-            className="cat-button cat-button-danger"
-            type="button"
-            disabled={busy}
-            onClick={() => void run(() => onDelete(category), "Could not delete. Please try again.")}
-          >
-            {busy ? "Deleting…" : "Delete"}
-          </button>
-          <button className="cat-button cat-button-quiet" type="button" onClick={backToView}>
-            Cancel
-          </button>
-        </div>
+      <span className="cat-name">{category.name}</span>
+      {category.is_archived && <span className="cat-badge">Archived</span>}
+      {childCount > 0 && (
+        <span className="cat-subcount">
+          {childCount} {childCount === 1 ? "subcategory" : "subcategories"}
+        </span>
       )}
-
-      {mode === "view" && (
-        <>
-          <span className="cat-name">{category.name}</span>
-          {category.is_archived && <span className="cat-badge">Archived</span>}
-          {childCount > 0 && (
-            <span className="cat-subcount">
-              {childCount} {childCount === 1 ? "subcategory" : "subcategories"}
-            </span>
-          )}
-          <span className="cat-actions">
-            {category.is_archived ? (
-              <>
-                <button
-                  className="cat-action"
-                  type="button"
-                  disabled={busy}
-                  aria-label={`Restore ${category.name}`}
-                  onClick={() => void run(() => onRestore(category), "Could not restore. Please try again.")}
-                >
-                  Restore
-                </button>
-                <button
-                  className="cat-action cat-action-danger"
-                  type="button"
-                  aria-label={`Delete ${category.name}`}
-                  onClick={() => {
-                    setError("");
-                    setMode("confirm-delete");
-                  }}
-                >
-                  Delete
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  className="cat-action"
-                  type="button"
-                  aria-label={`Edit ${category.name}`}
-                  onClick={() => onEdit(category)}
-                >
-                  Edit
-                </button>
-                {onAddChild && !isChild && (
-                  <button
-                    className="cat-action"
-                    type="button"
-                    aria-label={`Add a subcategory to ${category.name}`}
-                    onClick={onAddChild}
-                  >
-                    + Subcategory
-                  </button>
-                )}
-                <button
-                  className="cat-action"
-                  type="button"
-                  disabled={busy}
-                  aria-label={`Archive ${category.name}`}
-                  onClick={() => void run(() => onArchive(category), "Could not archive. Please try again.")}
-                >
-                  Archive
-                </button>
-              </>
+      <span className="cat-actions">
+        {category.is_archived ? (
+          <>
+            <button
+              className="cat-action"
+              type="button"
+              disabled={busy}
+              aria-label={`Restore ${category.name}`}
+              onClick={() => void run(() => onRestore(category), "Could not restore. Please try again.")}
+            >
+              Restore
+            </button>
+            <button
+              className="cat-action cat-action-danger"
+              type="button"
+              aria-label={`Delete ${category.name}`}
+              onClick={() => onDelete(category)}
+            >
+              Delete
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="cat-action"
+              type="button"
+              aria-label={`Edit ${category.name}`}
+              onClick={() => onEdit(category)}
+            >
+              Edit
+            </button>
+            {onAddChild && !isChild && (
+              <button
+                className="cat-action"
+                type="button"
+                aria-label={`Add a subcategory to ${category.name}`}
+                onClick={onAddChild}
+              >
+                + Subcategory
+              </button>
             )}
-          </span>
-        </>
-      )}
+            <button
+              className="cat-action"
+              type="button"
+              disabled={busy}
+              aria-label={`Archive ${category.name}`}
+              onClick={() => void run(() => onArchive(category), "Could not archive. Please try again.")}
+            >
+              Archive
+            </button>
+          </>
+        )}
+      </span>
 
       {error && (
         <p className="cat-error" role="alert">

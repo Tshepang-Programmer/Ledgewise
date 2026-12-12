@@ -1,3 +1,4 @@
+// frontend/src/pages/CategoriesPage.tsx
 import { useEffect, useState } from "react";
 
 import {
@@ -9,10 +10,12 @@ import {
   restoreCategory,
   updateCategory,
   type CategoryChanges,
+  type TransactionChoice,
   type Category,
   type Classification,
 } from "../api";
 import { buildTree, type Filter } from "../categoryTree";
+import DeleteCategoryDialog from "../components/DeleteCategoryDialog";
 import EditCategoryDialog from "../components/EditCategoryDialog";
 import CategorySection from "../components/CategorySection";
 import { errorMessage } from "../errors";
@@ -53,6 +56,7 @@ export default function CategoriesPage() {
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [editing, setEditing] = useState<Category | null>(null);
+  const [deleting, setDeleting] = useState<Category | null>(null);
   const [searchText, setSearchText] = useState("");
   const [saved, setSaved] = useLocalStorageState<Partial<Record<Classification, boolean>>>(
     "ledgewise.categories.expanded",
@@ -174,10 +178,23 @@ export default function CategoriesPage() {
     });
   }
 
-  async function handleDelete(category: Category) {
-    await deleteCategory(category.id);
+  // Called by the delete dialog once the person has confirmed (and, if the
+  // category has transactions, chosen what happens to them).
+  async function handleConfirmDelete(
+    category: Category,
+    choice: TransactionChoice | undefined,
+    count: number,
+  ) {
+    await deleteCategory(category.id, choice);
     setCategories((current) => current.filter((item) => item.id !== category.id));
-    setNotice({ message: `“${category.name}” deleted.` });
+
+    let message = `“${category.name}” deleted.`;
+    if (choice === "keep") {
+      message += ` ${count} ${count === 1 ? "transaction was" : "transactions were"} kept as uncategorised.`;
+    } else if (choice === "delete") {
+      message += ` ${count} ${count === 1 ? "transaction was" : "transactions were"} deleted too.`;
+    }
+    setNotice({ message });
   }
 
   async function handleUndo() {
@@ -276,7 +293,7 @@ export default function CategoriesPage() {
               canReorder={!searching}
               onArchive={handleArchive}
               onRestore={handleRestore}
-              onDelete={handleDelete}
+              onDelete={setDeleting}
             />
           );
         })}
@@ -285,6 +302,15 @@ export default function CategoriesPage() {
         categories.filter((item) => item.classification === classification), filter, search,
       ).count === 0) && (
         <p className="categories-message">Nothing matches “{searchText.trim()}”.</p>
+      )}
+
+      {deleting && (
+        <DeleteCategoryDialog
+          key={deleting.id}
+          category={deleting}
+          onClose={() => setDeleting(null)}
+          onConfirm={handleConfirmDelete}
+        />
       )}
 
       {editing && (

@@ -130,8 +130,17 @@ export function restoreCategory(id: number): Promise<Category> {
   return request<Category>(`/categories/${id}/restore`, { method: "POST" });
 }
 
-export function deleteCategory(id: number): Promise<void> {
-  return request<void>(`/categories/${id}`, { method: "DELETE" });
+export type TransactionChoice = "keep" | "delete";
+
+export function getCategoryImpact(id: number): Promise<{ transaction_count: number }> {
+  return request<{ transaction_count: number }>(`/categories/${id}/impact`);
+}
+
+// A category that has transactions needs a choice: keep them (uncategorised) or
+// delete them with it. Without one, the API refuses with a 409.
+export function deleteCategory(id: number, transactions?: TransactionChoice): Promise<void> {
+  const query = transactions ? `?transactions=${transactions}` : "";
+  return request<void>(`/categories/${id}${query}`, { method: "DELETE" });
 }
 
 export type CategoryChanges = {

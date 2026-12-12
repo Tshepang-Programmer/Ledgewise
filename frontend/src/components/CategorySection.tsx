@@ -1,3 +1,4 @@
+// frontend/src/components/CategorySection.tsx
 import { useId, useState } from "react";
 
 import type { Category } from "../api";
@@ -23,7 +24,7 @@ type CategorySectionProps = {
   onDropOn: (dragged: Category, target: Category) => Promise<void>;
   onArchive: (category: Category) => Promise<void>;
   onRestore: (category: Category) => Promise<void>;
-  onDelete: (category: Category) => Promise<void>;
+  onDelete: (category: Category) => void;
 };
 
 export default function CategorySection({

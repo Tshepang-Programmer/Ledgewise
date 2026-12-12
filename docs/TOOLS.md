@@ -195,15 +195,15 @@ Simplified versions of the patterns you'll keep seeing.
 def get_db() -> Iterator[Session]:
     db = SessionLocal()
     try:
-        yield db        # the route runs here, using db
+        yield db  # the route runs here, using db
     finally:
-        db.close()      # always runs, even if the route raised
+        db.close()  # always runs, even if the route raised
 ```
 `yield` makes it a dependency with cleanup. FastAPI runs everything before `yield` first, hands over `db`, and runs the `finally` after the response.
 
 **2. `get_current_user`: a token becomes a user**
 ```python
-def get_current_user(token = Depends(oauth2_scheme), db = Depends(get_db)) -> User:
+def get_current_user(token=Depends(oauth2_scheme), db=Depends(get_db)) -> User:
     # 1. decode and verify the JWT (signature and expiry)
     # 2. read the user id from "sub"
     # 3. load that user; if anything fails, raise the same 401
