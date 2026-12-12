@@ -1,4 +1,6 @@
 # backend/app/routers/categories.py
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -8,6 +10,7 @@ from app.models.category import Category
 from app.models.user import User
 from app.schemas.category import (
     CategoryCreate,
+    CategoryImpact,
     CategoryOrder,
     CategoryRead,
     CategoryUpdate,
@@ -130,15 +133,26 @@ def restore_category(
     return category
 
 
+@router.get("/{category_id}/impact", response_model=CategoryImpact)
+def category_impact(
+    category_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, int]:
+    category = get_owned_category(db, current_user, category_id)
+    return {"transaction_count": category_service.count_transactions(db, category)}
+
+
 @router.delete("/{category_id}", status_code=204)
 def delete_category(
     category_id: int,
+    transactions: Literal["keep", "delete"] | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> None:
     category = get_owned_category(db, current_user, category_id)
     try:
-        category_service.delete_category(db, category)
+        category_service.delete_category(db, category, transactions)
     except category_service.CategoryConflictError as exc:
         raise HTTPException(status_code=409, detail=exc.detail) from None
 

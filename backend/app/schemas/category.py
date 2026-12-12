@@ -99,3 +99,9 @@ class CategoryRead(BaseModel):
     sort_order: int
     created_at: datetime
     updated_at: datetime
+
+
+class CategoryImpact(BaseModel):
+    """What deleting a category would touch, so the screen can warn first."""
+
+    transaction_count: int

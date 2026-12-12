@@ -1,5 +1,7 @@
 # backend/app/services/categories.py
-from sqlalchemy import func, select, update
+from typing import Literal
+
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -335,7 +337,29 @@ def restore_category(db: Session, category: Category) -> Category:
     return category
 
 
-def delete_category(db: Session, category: Category) -> None:
+def count_transactions(db: Session, category: Category) -> int:
+    return (
+        db.scalar(
+            select(func.count())
+            .select_from(Transaction)
+            .where(Transaction.category_id == category.id)
+        )
+        or 0
+    )
+
+
+def delete_category(
+    db: Session,
+    category: Category,
+    transactions: Literal["keep", "delete"] | None = None,
+) -> None:
+    """Permanently delete an archived category.
+
+    If it has transactions the caller must say what happens to them (D13, D16):
+    "keep" leaves them uncategorised, "delete" removes them. Without a choice
+    nothing is touched. Everything here runs in the caller's transaction, so a
+    failure can't delete the transactions but keep the category, or the reverse.
+    """
     if not category.is_archived:
         raise CategoryConflictError("Archive this category before deleting it")
     has_children = db.scalar(
@@ -343,14 +367,27 @@ def delete_category(db: Session, category: Category) -> None:
     )
     if has_children is not None:
         raise CategoryConflictError("Delete or move its subcategories first")
-    has_transactions = db.scalar(
-        select(Transaction.id).where(Transaction.category_id == category.id).limit(1)
-    )
-    if has_transactions is not None:
-        # Until the delete dialog exists (slice 3.5), refuse rather than silently
-        # uncategorising the user's transactions (D13, D16).
-        raise CategoryConflictError(
-            "This category has transactions and can't be deleted yet"
-        )
+
+    count = count_transactions(db, category)
+    if count > 0:
+        if transactions is None:
+            noun = "transaction" if count == 1 else "transactions"
+            raise CategoryConflictError(
+                f"This category has {count} {noun}. Choose to keep them or delete them."
+            )
+        owned = Transaction.category_id == category.id
+        if transactions == "delete":
+            db.execute(
+                delete(Transaction).where(
+                    owned, Transaction.user_id == category.user_id
+                )
+            )
+        else:
+            db.execute(
+                update(Transaction)
+                .where(owned, Transaction.user_id == category.user_id)
+                .values(category_id=None)
+            )
+
     db.delete(category)
     db.flush()
