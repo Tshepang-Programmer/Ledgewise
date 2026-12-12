@@ -1,0 +1,174 @@
+# backend/app/routers/payment_plans.py
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app.db import get_db
+from app.dependencies import get_current_user, get_today
+from app.models.payment_plan import PaymentPlan, PlanPayment
+from app.models.user import User
+from app.schemas.payment_plan import (
+    PaymentRead,
+    PayRequest,
+    PlanCreate,
+    PlanRead,
+    PlanUpdate,
+    SkipRequest,
+    UpcomingItem,
+)
+from app.services import payment_plans as plan_service
+
+router = APIRouter(prefix="/payment-plans", tags=["payment plans"])
+
+
+def get_owned_plan(db: Session, user: User, plan_id: int) -> PaymentPlan:
+    """The plan if it is the user's own; otherwise 404 (D7)."""
+    plan = plan_service.get_plan(db, user.id, plan_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Payment plan not found")
+    return plan
+
+
+def _rule_error(exc: plan_service.PlanRuleError) -> HTTPException:
+    return HTTPException(status_code=exc.status_code, detail=exc.detail)
+
+
+@router.get("", response_model=list[PlanRead])
+def list_plans(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> list[PlanRead]:
+    return [
+        PlanRead.from_plan(plan, stats)
+        for plan, stats in plan_service.plans_with_stats(db, current_user.id, today)
+    ]
+
+
+@router.post("", response_model=PlanRead, status_code=201)
+def create_plan(
+    payload: PlanCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> PlanRead:
+    try:
+        plan = plan_service.create_plan(db, current_user.id, payload)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()
+    db.refresh(plan)
+    return PlanRead.from_plan(plan, plan_service.plan_stats(db, plan, today))
+
+
+# Declared before "/{plan_id}" so "upcoming" isn't read as a plan id.
+@router.get("/upcoming", response_model=list[UpcomingItem])
+def upcoming(
+    days: Annotated[int, Query(ge=0, le=365)] = 30,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> list[UpcomingItem]:
+    return plan_service.upcoming_items(db, current_user.id, today, days)
+
+
+@router.get("/{plan_id}", response_model=PlanRead)
+def read_plan(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> PlanRead:
+    plan = get_owned_plan(db, current_user, plan_id)
+    return PlanRead.from_plan(plan, plan_service.plan_stats(db, plan, today))
+
+
+@router.patch("/{plan_id}", response_model=PlanRead)
+def update_plan(
+    plan_id: int,
+    payload: PlanUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> PlanRead:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        plan_service.update_plan(db, plan, payload)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()
+    db.refresh(plan)
+    return PlanRead.from_plan(plan, plan_service.plan_stats(db, plan, today))
+
+
+@router.delete("/{plan_id}", status_code=204)
+def delete_plan(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    plan = get_owned_plan(db, current_user, plan_id)
+    plan_service.delete_plan(db, plan)
+    db.commit()
+
+
+@router.get("/{plan_id}/payments", response_model=list[PaymentRead])
+def list_payments(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[PlanPayment]:
+    plan = get_owned_plan(db, current_user, plan_id)
+    return plan_service.list_payments(db, plan)
+
+
+@router.post("/{plan_id}/payments", response_model=PaymentRead, status_code=201)
+def pay(
+    plan_id: int,
+    payload: PayRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> PlanPayment:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        payment = plan_service.pay_due_date(db, plan, payload, today)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+@router.post("/{plan_id}/skips", response_model=PaymentRead, status_code=201)
+def skip(
+    plan_id: int,
+    payload: SkipRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> PlanPayment:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        payment = plan_service.skip_due_date(db, plan, payload.due_date)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()
+    db.refresh(payment)
+    return payment
+
+
+@router.delete("/{plan_id}/skips/{due_date}", status_code=204)
+def undo_skip(
+    plan_id: int,
+    due_date: date,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        plan_service.undo_skip(db, plan, due_date)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()

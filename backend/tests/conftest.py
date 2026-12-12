@@ -1,5 +1,6 @@
 # backend/tests/conftest.py
 from collections.abc import Iterator
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,10 +9,20 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import settings
 from app.db import Base, get_db
+from app.dependencies import get_today
 from app.main import app
 from app.models.category import Category  # noqa: F401
+from app.models.payment_plan import PaymentPlan, PlanPayment  # noqa: F401
 from app.models.transaction import Transaction  # noqa: F401
 from app.models.user import User  # noqa: F401  (registers the table on Base)
+
+
+@pytest.fixture
+def today(client: TestClient) -> date:
+    fixed = date(2026, 12, 15)
+    app.dependency_overrides[get_today] = lambda: fixed
+    return fixed
+
 
 if settings.test_database_url is None:
     raise RuntimeError("TEST_DATABASE_URL is not set in .env")

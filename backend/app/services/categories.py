@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.category import Category, Classification
+from app.models.payment_plan import PaymentPlan
 from app.models.transaction import Transaction  # noqa: F401
 from app.schemas.category import CategoryCreate, CategoryUpdate
 
@@ -367,6 +368,14 @@ def delete_category(
     )
     if has_children is not None:
         raise CategoryConflictError("Delete or move its subcategories first")
+
+    used_by_plan = db.scalar(
+        select(PaymentPlan.id).where(PaymentPlan.category_id == category.id).limit(1)
+    )
+    if used_by_plan is not None:
+        raise CategoryConflictError(
+            "A payment plan uses this category. Change or delete the plan first."
+        )
 
     count = count_transactions(db, category)
     if count > 0:

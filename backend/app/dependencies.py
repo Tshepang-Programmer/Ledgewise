@@ -1,3 +1,6 @@
+# backend/app/dependencies.py
+from datetime import date
+
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
@@ -7,6 +10,7 @@ from app.config import settings
 from app.db import get_db
 from app.models.user import User
 from app.security import ALGORITHM
+from app.services.schedule import today_in_south_africa
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
@@ -31,3 +35,8 @@ def get_current_user(
         raise credentials_error
 
     return user
+
+
+def get_today() -> date:
+    """Today in Africa/Johannesburg. A dependency so tests can fix the date."""
+    return today_in_south_africa()
