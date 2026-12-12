@@ -1,6 +1,6 @@
 # Ledgewise plan
 
-Last updated 2026-12-10. Update the status table at the end of every phase or slice.
+Last updated 2026-12-12. Update the status table at the end of every phase or slice.
 
 ## Roadmap
 
@@ -9,7 +9,7 @@ Last updated 2026-12-10. Update the status table at the end of every phase or sl
 | 0 | Foundation: repo, Postgres, FastAPI skeleton, Alembic, pytest, React page calling the API | Mixed | Done |
 | 1 | Auth, backend and UI: register, login (JWT), `/auth/me`, themed login and register pages | Mixed | Done |
 | 2 | Categories: four classifications, nesting, lifecycle, customisation | Build, with explanation | Done |
-| 3 | Transactions: the core feature | Build, with explanation | |
+| 3 | Transactions: the core feature | Build, with explanation | Done |
 | 4 | Payment Planner: scheduled bills, debt repayments, investment contributions | Mixed | New |
 | 5 | Budgets and savings goals | Mixed | |
 | 6 | Personal analytics: summaries, dashboard, charts, CSV export | Mixed | |
@@ -39,13 +39,19 @@ Slice 2.1a (backend) was finished on 2026-12-08: categories table with two parti
 
 Slice 2.0 was finished on 2026-12-07: routing with login guards, the sidebar shell with placeholder pages, the account menu (`useDismiss`) and a mobile navigation drawer built on `<dialog>` (D22).
 
-## Phase 3: Transactions
-`user_id`, signed `amount_cents` (negative is money out, D15), date, description, and an optional category (`ON DELETE SET NULL`). Index for listing by date. Filters (date range, category) and pagination. Add/edit form.
+## Phase 3: Transactions (reference in `docs/specs/transactions.md`)
 
-Also in this phase:
-- The delete-category dialog: delete the linked transactions (count and typed confirmation) or keep them uncategorised (D13, D16).
-- **Open:** how kept Debt and Investment transactions are classified. The sign rule applies only to kept Income and Expense transactions.
-- Debt and investment categories describe activity but don't decide accounting treatment (loan principal versus interest, contributions versus returns). Settle this with the Payment Planner's needs in mind.
+| Slice | Delivers | Done when |
+|---|---|---|
+| **3.1 Foundations** | Transaction model and migration, create, list and read API, owner scoping, category checks | Cross-user and invalid-input tests pass |
+| **3.2 Edit and delete** | Partial-update `PATCH`, hard `DELETE`, the "don't re-validate an unchanged archived category" rule | You can change every field and delete, and other users can't |
+| **3.3 Screen** | Transactions page: day groups, add and edit dialog (direction toggle plus a positive amount), delete confirmation, red and green amounts | Add, edit and delete work in the browser in all three themes |
+| **3.4 Filters and pagination** | Server-side filters (date range, category with subcategories, uncategorised, money in or out, search), `{items, total}` pages, filter bar, Load more, filters in the URL | Each filter and combination is covered by tests and works in the UI |
+| **3.5 Category delete choice** | `GET /categories/{id}/impact`, `DELETE ...?transactions=keep\|delete`, the delete dialog with count and typed confirmation | A category with transactions can only be deleted after a choice, and nothing else is touched |
+
+**Phase 3 was finished on 2026-12-12** (209 backend tests passing). The old "can't be deleted yet" guard from 3.1 was replaced by the delete choice in 3.5.
+
+Decisions made along the way are D29 to D31. The open Debt and Investment question was closed with a default (D31): a kept transaction is classified by its sign like any other. Debt and investment categories still describe activity without deciding accounting treatment (loan principal versus interest, contributions versus returns); settle that with the Payment Planner's needs in Phase 4.
 
 ## Phase 4: Payment Planner (spec in `docs/specs/payment-planner.md`)
 
@@ -68,7 +74,8 @@ Also in this phase:
 - [ ] Replace the weak `JWT_SECRET` in `.env` with a random one (see README).
 - [ ] Confirm `.env.example` lists every variable.
 - [x] Merge `feature/auth-frontend` into `main`.
-- [ ] Commit slice 2.4 on `feature/category-customisation`, merge it into `main` (no direct commits to main), then start Phase 3 on a fresh branch.
-- [ ] Tidy: move the shared `.cat-input` and `.cat-button` styles out of `CategorySection.css` into a shared forms stylesheet; set `echo=False` on the SQLAlchemy engine; deduplicate the test helpers across test files.
+- [ ] Merge `feature/category-customisation` and `feature/transactions` into `main` (no direct commits to main), then start Phase 4 on a fresh branch.
+- [ ] Tidy: move the shared `.cat-input` and `.cat-button` styles out of `CategorySection.css` into a shared forms stylesheet; set `echo=False` on the SQLAlchemy engine; deduplicate the test helpers (`auth_headers`, `create_category`, `add`) that are now copied across seven test files into `conftest.py`; merge the `.tx-*` and `.cat-*` button and input styles into one shared stylesheet.
+- [ ] The "Today" and "Yesterday" labels on the Transactions page are worked out when the list loads, so a page left open past midnight shows stale labels until it reloads.
 - [ ] Optional, and only after asking: delete the stale remote branch `Laptop/feature/categories`.
 - [x] Docs copied into the repo and committed.

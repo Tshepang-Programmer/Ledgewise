@@ -19,10 +19,10 @@ backend/
     db.py            engine, session factory, Base, get_db dependency
     security.py      password hashing and JWT creation (pure functions)
     dependencies.py  get_current_user: who is making this request?
-    models/          SQLAlchemy tables (user.py, later category.py, ...)
+    models/          SQLAlchemy tables (user.py, category.py, transaction.py)
     schemas/         Pydantic request and response shapes
-    routers/         HTTP endpoints, one file per resource (auth.py, categories.py)
-    services/        owner-scoped queries and business rules (categories.py)
+    routers/         HTTP endpoints, one file per resource (auth.py, categories.py, transactions.py)
+    services/        owner-scoped queries and business rules (categories.py, transactions.py)
   migrations/        Alembic: env.py and versions/ (one file per schema change)
   scripts/           one-off maintenance scripts, run as `python -m scripts.<name>`
   tests/             pytest; conftest.py builds the test database
@@ -59,6 +59,9 @@ main.tsx           mounts the app: providers wrap everything
 errors.ts          errorMessage(): the API's message, or a fallback
 categoryTree.ts    buildTree(): groups one section into parents, children, filter and search
 categoryStyles.ts  the icon and colour keys offered in the edit dialog
+categoryOptions.ts the grouped "Parent › Child" list used by category selects
+money.ts           parseRand (text to cents) and formatRand; the only place money is converted
+transactionGroups.ts  groups the transaction list into days ("Today", "Tue, 1 Dec 2026")
 App.tsx            the route table and the two guards (RequireAuth, PublicOnly)
 api.ts             the ONLY place that talks to the backend
 nav.ts             sidebar items; also generates the routes
@@ -71,7 +74,8 @@ components/        reusable pieces, each with its CSS beside it
   AppShell, Sidebar, AccountMenu, Icon, Logo, CardLayout, TextField,
   SubmitButton, LinkButton, ThemeSelector,
   CategoryIcon, CategoryRow, CategorySection, AddCategoryForm,
-  EditCategoryDialog
+  EditCategoryDialog, DeleteCategoryDialog,
+  TransactionRow, TransactionDialog, TransactionFilterBar
 hooks/             useFormSubmit, useDismiss (close a popup on an outside
                    press or Escape), useLocalStorageState (a useState that
                    remembers its value between visits)
@@ -87,6 +91,11 @@ pages/             one component per screen (LoginPage, RegisterPage,
 - **The shell is a layout route.** `AppShell` renders the sidebar and an `<Outlet />`, and every signed-in page appears inside it. Public pages sit outside it, so login never shows the sidebar.
 - **Small screens use a drawer built on the native `<dialog>` element.** Below 860px the persistent sidebar is hidden and a top bar with a menu button opens the same `Sidebar` inside a modal `<dialog>`. The browser provides the focus trap, Escape to close, the dimmed backdrop and returning focus to the menu button, so we write far less accessibility code. The trade-off is that `Sidebar` renders twice (one copy visible at a time), and the app keeps its own `drawerOpen` state in step with the dialog (D22).
 - **`nav.ts` drives both the sidebar and the routes.** A new page is one line in one place. The trade-off is that a page with real content needs a small exception to the generic placeholder route.
+
+### The services layer: transactions (added in Phase 3)
+- `services/transactions.py` builds the list query from one `_conditions()` function, so the page of items and the `total` always agree. Filters arrive as a `TransactionFilters` dataclass; the router validates them (reversed dates, a category together with `uncategorised`) and resolves a category filter to the category plus its subcategories.
+- A category is looked up with the categories service's owner-filtered `get_category`, so another user's category is a 404 here too (D7).
+- Deleting a category with transactions lives in `services/categories.py` and changes both tables in the caller's single transaction (D31).
 
 ### How a data page is built (CategoriesPage is the pattern)
 - The **page owns the data**: it loads from `api.ts`, holds the list in state, and exposes `create`, `update`, `archive` and `reorder` handlers that call the API and then update that state. Child components receive data and callbacks through props and never call `fetch`.
@@ -106,6 +115,13 @@ pages/             one component per screen (LoginPage, RegisterPage,
 ### How auth and routing fit together
 `main.tsx` nests `ThemeProvider`, then `BrowserRouter`, then `AuthProvider`, then `App`. On load, `AuthProvider` sets `loading` if a token exists and asks `/auth/me`. While loading, the guards render nothing, so you never see the login page flash. Then `RequireAuth` lets authenticated users through to the shell; `PublicOnly` bounces them away from `/login`.
 
+### Lists that grow: filters in the URL and Load more (TransactionsPage is the pattern)
+- The filters are the source of truth in the URL (`useSearchParams`). The page derives a `filterKey` from them; when it changes, an effect loads the first page.
+- Loading and error states are **derived** by comparing a request key (retry count plus filters) with the key of the data on screen, so no effect has to set state before it starts. This also keeps the React Compiler lint rules quiet.
+- "Load more" appends the next page, ignores a response that arrives after the filters changed, and skips ids it already has.
+- The search box keeps its own text and updates the URL 300 ms after typing stops.
+- Amounts are formatted only through `formatRand`, and the sign decides the colour and the +/− mark (never colour alone).
+
 ## Where does new code go? (a feature checklist)
 **Backend**
 1. Model in `models/` and import it in `migrations/env.py` and `tests/conftest.py`.
@@ -123,6 +139,8 @@ pages/             one component per screen (LoginPage, RegisterPage,
 Update `PLAN.md` for status, `DECISIONS.md` if a choice was made, and this file if the structure changed.
 
 ## Known limitations (on purpose, for now)
+- The Transactions list has no totals, no sorting choices and no export yet (Phase 6). Filters are not remembered once you leave the page.
+- Day labels ("Today") are computed when the list loads, so they go stale if the page is left open past midnight.
 - Category reordering by drag works with a mouse only: no touch or keyboard route yet (D28).
 - The token lives in `localStorage` and there are no refresh tokens (D5). Hardening, Phase 7.
 - Pressing Escape while the account menu is open inside the mobile drawer closes both the menu and the drawer.

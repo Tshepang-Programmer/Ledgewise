@@ -70,6 +70,7 @@ One entry per decision that would be hard to guess later. Newest at the bottom. 
 - **Colours and icons are stored as keys** from fixed sets (for example `amber`, `cart`), not hex codes or SVG paths. A key can map to a different colour per theme, so a colour is never unreadable in one of them.
 - **Names are unique per owner, case-insensitively.** Top-level categories are unique on `(user_id, classification, lower(name))` where `parent_id IS NULL`; subcategories on `(user_id, parent_id, lower(name))` where `parent_id IS NOT NULL`. Two partial indexes are needed because Postgres treats NULLs as distinct. Archived categories keep their names reserved.
 - **Trade-off:** keys need a lookup table in the frontend, and adding a colour is a code change rather than free input.
+- **Amended 2026-12-09, at the start of slice 2.3: nesting is limited to two levels** (a top-level category and its subcategories), not unlimited. A subcategory inherits its parent's section, and a category that has children can't become a child. This makes cycles impossible by construction. The `parent_id` column would allow deeper levels later, so lifting the limit is a rule change, not a migration.
 
 ## D12. Personalisation storage
 **Decided 2026-12-06.** Display preferences (expanded sections, filter, theme) are remembered in `localStorage` first. Server-side `user_preferences` comes in 2.4 if needed.
@@ -82,7 +83,7 @@ One entry per decision that would be hard to guess later. Newest at the bottom. 
 Deletion stays archive-first: only an archived category with no children can be deleted. If it has linked transactions, the user chooses to **delete those transactions too** or **keep them without a category**. Kept transactions have `category_id = NULL` and show as "Uncategorised" (the foreign key uses `ON DELETE SET NULL`).
 
 - Kept transactions that were in Income or Expenses categories are classified by their sign: negative is an expense, positive is income.
-- That sign rule is **not** applied automatically to kept Debt or Investment transactions. Their treatment is **open** until the transaction design in Phase 3.
+- ~~That sign rule is not applied automatically to kept Debt or Investment transactions.~~ **Resolved in D31 (2026-12-12):** every kept transaction is classified by its sign, with no special treatment for Debt or Investment.
 - **Why:** no duplicated snapshot data, and the user stays in control.
 - **Trade-off:** a kept transaction loses its category's name, icon and colour. Deleting transactions is destructive, so see D16.
 
@@ -168,3 +169,22 @@ Deletion stays archive-first: only an archived category with no children can be 
 
 - **Why native drag and drop:** nothing to install, and it shows how the events work.
 - **Trade-off:** it doesn't work on touch screens, and keyboard-only users have no way to reorder. Revisit with `@dnd-kit` (or Alt+Up and Alt+Down on the handle) when mobile or accessibility work starts.
+
+## D29. The transaction list is filtered and paged by the server
+**Decided 2026-12-11.** `GET /transactions` takes `from`, `to`, `category_id`, `uncategorised`, `direction`, `q`, `limit` and `offset`, and returns `{ items, total }`, newest first (date, then id, so pages never overlap or skip). Filters combine with AND. Filtering by a category includes its subcategories; an archived category can still be filtered, since old transactions sit in it. Search is a case-insensitive "contains" on the description with `%`, `_` and `\` escaped so they mean themselves. The screen keeps the filters in the URL and shows more with a **Load more** button.
+
+- **Why server-side:** the list will grow, and counting and filtering belong next to the data. One shared set of conditions builds both the page and the total, so they can't disagree.
+- **Why Load more rather than page numbers:** it keeps the day groups intact when more rows arrive and suits a phone.
+- **Trade-offs:** `total` costs a second query per request. Filters reset when you leave the page (they live in the URL, not in storage). After an add, edit or delete, the page reloads what is already on screen, up to the API's page limit of 200.
+
+## D30. Money entry: pick a direction, type a positive amount
+**Decided 2026-12-10.** The add and edit dialog has a Money out / Money in toggle and a positive amount field; the sign is applied in code (D15). `parseRand` is the only place text becomes cents and uses integer arithmetic only. It accepts "125.50", "125,5", "1 250" and "R1250", and rejects zero, negatives, more than two decimals and anything above R1 000 000 000, the API's limit. The API accepts any signed non-zero integer within that limit, and **does not check the sign against the category**, so a refund can be positive in an expense category.
+
+- **Why:** typing a "-" is the easiest way to get D15's silent sign mistake. The toggle makes the direction a deliberate choice.
+- **Trade-off:** two controls instead of one, and no negative amounts typed by hand. The API stays permissive so imports and refunds remain possible later.
+
+## D31. Deleting a category that has transactions needs an explicit choice
+**Decided 2026-12-12.** `DELETE /categories/{id}` still requires an archived category with no subcategories. If it has transactions, the request must say `?transactions=keep` (they become uncategorised) or `?transactions=delete`; without a choice the API returns 409 and changes nothing. The category and its transactions change in one database transaction, and the bulk update or delete is filtered by owner as well as category. `GET /categories/{id}/impact` returns the count so the dialog can show it before anything happens. The dialog preselects **Keep**, and **Delete them too** requires typing `DELETE`.
+
+- **Closes the open question from Phase 2:** a kept transaction has no category, so it is classified by its sign like any other. Debt and Investment categories get no special treatment. If the Payment Planner needs to remember the original section, add it then.
+- **Trade-off:** "keep" loses the link to the old category for good. Restoring an archived category beforehand is the way to avoid that, which is why only archived categories can be deleted.

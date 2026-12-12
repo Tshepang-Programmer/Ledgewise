@@ -37,6 +37,9 @@ Tests (pytest) call the FastAPI app directly. Ruff keeps the Python tidy; the li
 - **Why:** FastAPI is only the app; something has to speak HTTP to it.
 - **Trap:** run it from `backend/`, or the `app.main` import path won't resolve.
 
+### Query parameters with `Annotated`
+- **What:** `limit: Annotated[int, Query(ge=1, le=200)] = 50` declares a query parameter and its validation. The older `limit: int = Query(50, ...)` puts a function call in a default value, which ruff's B008 rule flags. An `alias="from"` lets a parameter use a name that is a Python keyword.
+
 ### Pydantic v2
 - **What:** a library that defines data shapes as Python classes and validates data against them.
 - **How:** `class UserCreate(BaseModel): email: EmailStr; password: str`. Passing bad data raises a validation error with a clear message. `ConfigDict(from_attributes=True)` lets a schema be built from a SQLAlchemy object.
@@ -92,6 +95,12 @@ Tests (pytest) call the FastAPI app directly. Ruff keeps the Python tidy; the li
 - **In Ledgewise:** `app/db.py` (engine, session factory, `Base`, `get_db`), `app/models/`. A **naming convention** on `Base` gives every constraint a predictable name, which keeps migrations clean.
 - **`default` vs `server_default`:** `default=` runs in Python when you insert; `server_default=` is set inside the database. We use `server_default=func.now()` for `created_at` so the database stamps the time.
 - **Trap we hit:** `default=datetime.now()` (with brackets) runs **once at import**, giving every row the same timestamp. Pass the function (`default=datetime.now`) or, better, use `server_default`.
+
+### SQL used in Phase 3 (SQLAlchemy)
+- `select(func.count()).select_from(Model).where(...)` counts rows; the total and the page share one list of conditions.
+- `.order_by(date.desc(), id.desc()).limit(n).offset(m)` pages stably, because the id breaks ties.
+- `column.ilike(pattern, escape="\\")` is a case-insensitive LIKE; `%` and `_` in user text must be escaped or they act as wildcards.
+- `update(Model).where(...).values(...)` and `delete(Model).where(...)` change many rows in one statement. Always filter by the owner too.
 
 ### Alembic
 - **What:** version control for the database schema. Each change is a **migration** file in `migrations/versions/`.
@@ -150,6 +159,14 @@ Tests (pytest) call the FastAPI app directly. Ruff keeps the Python tidy; the li
 - **What:** gives each screen a URL. **Pieces:** `BrowserRouter` (turns on routing), `Routes` and `Route` (map paths to elements), **layout routes** with `<Outlet />` (a parent that wraps children, like `AppShell`), `NavLink` (a link that knows if it's active), `Navigate` (a redirect), `useNavigate` (redirect from code).
 - **Why:** Back, refresh and bookmarks work, and the login guard lives in one place.
 
+### `useSearchParams` (React Router)
+- **What:** a `useState`-like hook whose state is the URL's query string (`?q=wool&from=2026-12-01`). Use `setSearchParams(fn, { replace: true })` to change it without adding a history entry for every keystroke.
+- **In Ledgewise:** the Transactions filters, so refresh, Back and bookmarks keep them.
+
+### `Intl.NumberFormat` and `toLocaleDateString`
+- **What:** the browser's built-in locale formatting. `new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR" })` gives "R 1 250,50". **Rule:** only for display; money is converted with integer arithmetic (`money.ts`), never floats.
+- **Trap:** `date.toISOString()` is the UTC date, which is the wrong day for part of every evening in South Africa. Build "YYYY-MM-DD" from the local parts instead.
+
 ### CSS variables (design tokens) and plain CSS
 - **What:** values like `--color-primary` defined once in `index.css` and used as `var(--color-primary)`. Dark mode redefines them under `[data-theme="dark"]`, so every component recolours with no extra code.
 - **Why:** consistency and easy theming. No CSS framework, so you learn the real thing; the tokens keep it tidy.
@@ -195,15 +212,15 @@ Simplified versions of the patterns you'll keep seeing.
 def get_db() -> Iterator[Session]:
     db = SessionLocal()
     try:
-        yield db  # the route runs here, using db
+        yield db        # the route runs here, using db
     finally:
-        db.close()  # always runs, even if the route raised
+        db.close()      # always runs, even if the route raised
 ```
 `yield` makes it a dependency with cleanup. FastAPI runs everything before `yield` first, hands over `db`, and runs the `finally` after the response.
 
 **2. `get_current_user`: a token becomes a user**
 ```python
-def get_current_user(token=Depends(oauth2_scheme), db=Depends(get_db)) -> User:
+def get_current_user(token = Depends(oauth2_scheme), db = Depends(get_db)) -> User:
     # 1. decode and verify the JWT (signature and expiry)
     # 2. read the user id from "sub"
     # 3. load that user; if anything fails, raise the same 401
