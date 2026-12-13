@@ -233,3 +233,137 @@ export function updateTransaction(
 export function deleteTransaction(id: number): Promise<void> {
   return request<void>(`/transactions/${id}`, { method: "DELETE" });
 }
+
+// ---- Payment planner (bills) ----------------------------------------------
+
+export type Frequency = "weekly" | "fortnightly" | "monthly" | "quarterly" | "yearly";
+
+export type PlanStats = {
+  payments_completed: number;
+  total_paid_cents: number;
+  next_due_date: string | null; // "YYYY-MM-DD"; can be an overdue date
+  remaining_payments: number | null; // only when the plan has an end date
+  paid_this_month: number;
+  paid_this_year: number;
+};
+
+export type PaymentPlan = {
+  id: number;
+  plan_type: string;
+  name: string;
+  category_id: number;
+  amount_cents: number; // always positive; paying records it as money out
+  frequency: Frequency;
+  start_date: string;
+  end_date: string | null;
+  stats: PlanStats;
+};
+
+export type PlanInput = {
+  name: string;
+  category_id: number;
+  amount_cents: number;
+  frequency: Frequency;
+  start_date: string;
+  end_date: string | null; // null means ongoing
+};
+
+export type UpcomingItem = {
+  plan_id: number;
+  plan_name: string;
+  category_id: number;
+  due_date: string;
+  amount_cents: number;
+  status: "overdue" | "upcoming";
+};
+
+export type PlanPayment = {
+  id: number;
+  plan_id: number;
+  due_date: string;
+  status: "paid" | "skipped";
+  amount_cents: number | null;
+  paid_on: string | null;
+  transaction_id: number | null;
+  created_at: string;
+};
+
+const JSON_HEADERS = { "Content-Type": "application/json" };
+
+export function listPlans(): Promise<PaymentPlan[]> {
+  return request<PaymentPlan[]>("/payment-plans");
+}
+
+export function createPlan(input: PlanInput): Promise<PaymentPlan> {
+  return request<PaymentPlan>("/payment-plans", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(input),
+  });
+}
+
+export function updatePlan(id: number, changes: Partial<PlanInput>): Promise<PaymentPlan> {
+  return request<PaymentPlan>(`/payment-plans/${id}`, {
+    method: "PATCH",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(changes),
+  });
+}
+
+export function deletePlan(id: number): Promise<void> {
+  return request<void>(`/payment-plans/${id}`, { method: "DELETE" });
+}
+
+// Overdue dates plus everything due in the next `days` days, soonest first.
+export function listUpcoming(days = 30): Promise<UpcomingItem[]> {
+  return request<UpcomingItem[]>(`/payment-plans/upcoming?days=${days}`);
+}
+
+export function listPlanPayments(planId: number): Promise<PlanPayment[]> {
+  return request<PlanPayment[]>(`/payment-plans/${planId}/payments`);
+}
+
+// Marks one due date paid and creates the matching transaction. Leave the
+// amount and date out to use the plan's amount and today.
+export function payDueDate(
+  planId: number,
+  input: { due_date: string; amount_cents?: number; paid_on?: string },
+): Promise<PlanPayment> {
+  return request<PlanPayment>(`/payment-plans/${planId}/payments`, {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(input),
+  });
+}
+
+export function skipDueDate(planId: number, dueDate: string): Promise<PlanPayment> {
+  return request<PlanPayment>(`/payment-plans/${planId}/skips`, {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ due_date: dueDate }),
+  });
+}
+
+export function undoSkip(planId: number, dueDate: string): Promise<void> {
+  return request<void>(`/payment-plans/${planId}/skips/${dueDate}`, { method: "DELETE" });
+}
+
+// ---- Payment planner calendar ----------------------------------------------
+
+export type CalendarStatus = "paid" | "skipped" | "overdue" | "upcoming";
+
+export type CalendarItem = {
+  plan_id: number;
+  plan_name: string;
+  category_id: number;
+  due_date: string; // "YYYY-MM-DD"
+  amount_cents: number; // what was paid, for a paid item; otherwise the plan's amount
+  status: CalendarStatus;
+  paid_on: string | null;
+};
+
+// Every due date from `from` to `to` (both included, at most 400 days apart),
+// paid and skipped ones too.
+export function listCalendar(from: string, to: string): Promise<CalendarItem[]> {
+  return request<CalendarItem[]>(`/payment-plans/calendar?from=${from}&to=${to}`);
+}

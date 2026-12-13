@@ -1,6 +1,7 @@
 # backend/app/services/payment_plans.py
 from collections import defaultdict
 from datetime import date, timedelta
+from typing import Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -9,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.models.category import Classification
 from app.models.payment_plan import PaymentPlan, PlanPayment
 from app.schemas.payment_plan import (
+    CalendarItem,
     PayRequest,
     PlanCreate,
     PlanStats,
@@ -225,6 +227,64 @@ def upcoming_items(
             )
     items.sort(key=lambda item: (item.due_date, item.plan_name.lower(), item.plan_id))
     return items
+
+
+# --- the calendar ----------------------------------------------------------
+
+MAX_CALENDAR_DAYS = 400  # a year view plus the days around it
+
+
+def calendar_items(
+    db: Session, user_id: int, today: date, start: date, end: date
+) -> list[CalendarItem]:
+    """Every due date from `start` to `end`, paid and skipped ones included.
+
+    Upcoming is for what still needs doing; the calendar is for looking at a
+    period, so it also shows what already happened. A payment record whose date
+    no longer fits the plan's rule (the plan was edited later) is still shown,
+    because it really happened.
+    """
+    payments = _payments_by_plan(db, user_id)
+    items: list[CalendarItem] = []
+    for plan in list_plans(db, user_id):
+        records = {payment.due_date: payment for payment in payments.get(plan.id, [])}
+        seen: set[date] = set()
+        for due in schedule.occurrences(
+            plan.start_date, plan.frequency, end, plan.end_date
+        ):
+            if due < start:
+                continue
+            seen.add(due)
+            items.append(_calendar_item(plan, due, records.get(due), today))
+        for due, record in records.items():
+            if start <= due <= end and due not in seen:
+                items.append(_calendar_item(plan, due, record, today))
+    items.sort(key=lambda item: (item.due_date, item.plan_name.lower(), item.plan_id))
+    return items
+
+
+def _calendar_item(
+    plan: PaymentPlan, due: date, record: PlanPayment | None, today: date
+) -> CalendarItem:
+    status: Literal["paid", "skipped", "overdue", "upcoming"]
+    if record is not None and record.status == "paid":
+        status = "paid"
+    elif record is not None:
+        status = "skipped"
+    else:
+        status = "overdue" if due < today else "upcoming"
+    amount = (
+        record.amount_cents if record and record.amount_cents else plan.amount_cents
+    )
+    return CalendarItem(
+        plan_id=plan.id,
+        plan_name=plan.name,
+        category_id=plan.category_id,
+        due_date=due,
+        amount_cents=amount,
+        status=status,
+        paid_on=record.paid_on if record else None,
+    )
 
 
 # --- paying and skipping ---------------------------------------------------

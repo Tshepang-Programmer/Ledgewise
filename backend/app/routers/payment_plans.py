@@ -10,6 +10,7 @@ from app.dependencies import get_current_user, get_today
 from app.models.payment_plan import PaymentPlan, PlanPayment
 from app.models.user import User
 from app.schemas.payment_plan import (
+    CalendarItem,
     PaymentRead,
     PayRequest,
     PlanCreate,
@@ -72,6 +73,25 @@ def upcoming(
     today: date = Depends(get_today),
 ) -> list[UpcomingItem]:
     return plan_service.upcoming_items(db, current_user.id, today, days)
+
+
+# Also declared before "/{plan_id}".
+@router.get("/calendar", response_model=list[CalendarItem])
+def calendar(
+    date_from: Annotated[date, Query(alias="from")],
+    date_to: Annotated[date, Query(alias="to")],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> list[CalendarItem]:
+    if date_to < date_from:
+        raise HTTPException(status_code=422, detail="'to' can't be before 'from'")
+    if (date_to - date_from).days > plan_service.MAX_CALENDAR_DAYS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Ask for at most {plan_service.MAX_CALENDAR_DAYS} days at a time",
+        )
+    return plan_service.calendar_items(db, current_user.id, today, date_from, date_to)
 
 
 @router.get("/{plan_id}", response_model=PlanRead)

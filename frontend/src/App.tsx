@@ -3,6 +3,8 @@ import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import type { ReactElement } from "react";
 import CategoriesPage from "./pages/CategoriesPage";
 
+import PaymentPlannerPage from "./pages/PaymentPlannerPage";
+
 import { useAuth } from "./auth/AuthContext";
 import AppShell from "./components/AppShell";
 import { NAV_ITEMS, SETTINGS_ITEM } from "./nav";
@@ -24,6 +26,7 @@ function RequireAuth() {
 const REAL_PAGES: Record<string, ReactElement> = {
   "/categories": <CategoriesPage />,
   "/transactions": <TransactionsPage />,
+  "/payment-planner": <PaymentPlannerPage />,
 };
 
 // Only logged-out users get past this. Logged-in users go to the app.

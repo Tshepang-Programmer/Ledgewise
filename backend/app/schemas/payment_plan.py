@@ -120,3 +120,16 @@ class UpcomingItem(BaseModel):
     due_date: date
     amount_cents: int
     status: Literal["overdue", "upcoming"]
+
+
+class CalendarItem(BaseModel):
+    """One due date on the calendar, whatever has happened to it."""
+
+    plan_id: int
+    plan_name: str
+    category_id: int
+    due_date: date
+    # What was actually paid for a paid item; otherwise the planned amount.
+    amount_cents: int
+    status: Literal["paid", "skipped", "overdue", "upcoming"]
+    paid_on: date | None = None
