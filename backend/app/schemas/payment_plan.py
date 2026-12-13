@@ -74,6 +74,29 @@ class PlanStats(BaseModel):
     paid_this_year: int
 
 
+InstalmentModeName = Literal["keep_end_date", "keep_instalment"]
+# Annual rate in basis points: 1175 is 11.75%. Whole numbers, never floats.
+RateBp = Annotated[int, Field(ge=0, le=10_000)]
+TermMonths = Annotated[int, Field(ge=1, le=600)]
+
+
+class DebtSummary(BaseModel):
+    """The headline numbers for a debt plan, as of today."""
+
+    principal_cents: int
+    rate_bp: int  # the rate in force today
+    term_months: int
+    instalment_mode: InstalmentModeName
+    balance_cents: int
+    principal_repaid_cents: int
+    interest_so_far_cents: int
+    interest_to_come_cents: int
+    instalment_cents: int  # the next scheduled payment; 0 once repaid
+    payments_remaining: int
+    payoff_date: date | None
+    never_paid_off: bool  # the payments don't cover the interest
+
+
 class PlanRead(BaseModel):
     id: int
     plan_type: str
@@ -84,9 +107,12 @@ class PlanRead(BaseModel):
     start_date: date
     end_date: date | None
     stats: PlanStats
+    debt: DebtSummary | None = None
 
     @classmethod
-    def from_plan(cls, plan: PaymentPlan, stats: PlanStats) -> Self:
+    def from_plan(
+        cls, plan: PaymentPlan, stats: PlanStats, debt: DebtSummary | None = None
+    ) -> Self:
         return cls(
             id=plan.id,
             plan_type=plan.plan_type,
@@ -97,6 +123,7 @@ class PlanRead(BaseModel):
             start_date=plan.start_date,
             end_date=plan.end_date,
             stats=stats,
+            debt=debt,
         )
 
 
@@ -133,3 +160,65 @@ class CalendarItem(BaseModel):
     amount_cents: int
     status: Literal["paid", "skipped", "overdue", "upcoming"]
     paid_on: date | None = None
+
+
+class DebtPlanCreate(BaseModel):
+    name: PlanName
+    category_id: int
+    principal_cents: PlanAmount
+    rate_bp: RateBp
+    term_months: TermMonths
+    first_payment_date: date
+    instalment_mode: InstalmentModeName = "keep_end_date"
+
+
+class DebtUpdate(BaseModel):
+    """Change a loan's terms. Only the repayment mode can change once payments
+    exist; use a rate change for the rate."""
+
+    principal_cents: PlanAmount | None = None
+    rate_bp: RateBp | None = None
+    term_months: TermMonths | None = None
+    first_payment_date: date | None = None
+    instalment_mode: InstalmentModeName | None = None
+
+    @model_validator(mode="after")
+    def check_fields_sent(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("Send at least one field to change")
+        for name in self.model_fields_set:
+            if getattr(self, name) is None:
+                raise ValueError(f"{name} can't be null")
+        return self
+
+
+class RateChangeCreate(BaseModel):
+    effective_date: date
+    rate_bp: RateBp
+
+
+class RateChangeRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    plan_id: int
+    effective_date: date
+    rate_bp: int
+
+
+class ScheduleRow(BaseModel):
+    number: int
+    due_date: date
+    rate_bp: int
+    opening_cents: int
+    interest_cents: int
+    scheduled_cents: int
+    payment_cents: int
+    principal_cents: int
+    closing_cents: int
+    status: Literal["paid", "skipped", "overdue", "scheduled"]
+
+
+class AmortisationRead(BaseModel):
+    summary: DebtSummary
+    rows: list[ScheduleRow]

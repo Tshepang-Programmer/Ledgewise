@@ -7,6 +7,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     UniqueConstraint,
     func,
@@ -97,6 +98,65 @@ class PlanPayment(Base):
     transaction_id: Mapped[int | None] = mapped_column(
         ForeignKey("transactions.id", ondelete="SET NULL")
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class DebtTerms(Base):
+    """The loan terms of a debt plan: one row per debt plan.
+
+    Kept in its own table so payment_plans stays the same shape for every plan
+    type. The schedule itself is never stored (D19); it is worked out from these
+    terms, the rate history and the payments (D20).
+    """
+
+    __tablename__ = "debt_terms"
+    __table_args__ = (
+        CheckConstraint("principal_cents > 0", name="principal_positive"),
+        # Basis points: 1175 is 11.75%. Capped at 100%.
+        CheckConstraint("rate_bp >= 0 and rate_bp <= 10000", name="rate_in_range"),
+        CheckConstraint(
+            "term_months >= 1 and term_months <= 600", name="term_in_range"
+        ),
+        CheckConstraint(
+            "instalment_mode in ('keep_end_date', 'keep_instalment')",
+            name="instalment_mode_valid",
+        ),
+    )
+
+    plan_id: Mapped[int] = mapped_column(
+        ForeignKey("payment_plans.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    principal_cents: Mapped[int] = mapped_column(BigInteger)
+    rate_bp: Mapped[int] = mapped_column(Integer)
+    term_months: Mapped[int] = mapped_column(Integer)
+    instalment_mode: Mapped[str] = mapped_column(String(20), default="keep_end_date")
+
+
+class DebtRateChange(Base):
+    """From `effective_date` the loan's annual rate is `rate_bp`. History is kept."""
+
+    __tablename__ = "debt_rate_changes"
+    __table_args__ = (
+        UniqueConstraint("plan_id", "effective_date"),
+        CheckConstraint(
+            "rate_bp >= 0 and rate_bp <= 10000", name="change_rate_in_range"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plan_id: Mapped[int] = mapped_column(
+        ForeignKey("payment_plans.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    effective_date: Mapped[date] = mapped_column(Date)
+    rate_bp: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

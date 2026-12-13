@@ -7,15 +7,20 @@ from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.dependencies import get_current_user, get_today
-from app.models.payment_plan import PaymentPlan, PlanPayment
+from app.models.payment_plan import DebtRateChange, PaymentPlan, PlanPayment
 from app.models.user import User
 from app.schemas.payment_plan import (
+    AmortisationRead,
     CalendarItem,
+    DebtPlanCreate,
+    DebtUpdate,
     PaymentRead,
     PayRequest,
     PlanCreate,
     PlanRead,
     PlanUpdate,
+    RateChangeCreate,
+    RateChangeRead,
     SkipRequest,
     UpcomingItem,
 )
@@ -42,10 +47,7 @@ def list_plans(
     current_user: User = Depends(get_current_user),
     today: date = Depends(get_today),
 ) -> list[PlanRead]:
-    return [
-        PlanRead.from_plan(plan, stats)
-        for plan, stats in plan_service.plans_with_stats(db, current_user.id, today)
-    ]
+    return plan_service.plan_reads(db, current_user.id, today)
 
 
 @router.post("", response_model=PlanRead, status_code=201)
@@ -61,7 +63,23 @@ def create_plan(
         raise _rule_error(exc) from None
     db.commit()
     db.refresh(plan)
-    return PlanRead.from_plan(plan, plan_service.plan_stats(db, plan, today))
+    return plan_service.plan_read(db, plan, today)
+
+
+@router.post("/debts", response_model=PlanRead, status_code=201)
+def create_debt_plan(
+    payload: DebtPlanCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> PlanRead:
+    try:
+        plan = plan_service.create_debt_plan(db, current_user.id, payload)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()
+    db.refresh(plan)
+    return plan_service.plan_read(db, plan, today)
 
 
 # Declared before "/{plan_id}" so "upcoming" isn't read as a plan id.
@@ -102,7 +120,7 @@ def read_plan(
     today: date = Depends(get_today),
 ) -> PlanRead:
     plan = get_owned_plan(db, current_user, plan_id)
-    return PlanRead.from_plan(plan, plan_service.plan_stats(db, plan, today))
+    return plan_service.plan_read(db, plan, today)
 
 
 @router.patch("/{plan_id}", response_model=PlanRead)
@@ -120,7 +138,7 @@ def update_plan(
         raise _rule_error(exc) from None
     db.commit()
     db.refresh(plan)
-    return PlanRead.from_plan(plan, plan_service.plan_stats(db, plan, today))
+    return plan_service.plan_read(db, plan, today)
 
 
 @router.delete("/{plan_id}", status_code=204)
@@ -168,10 +186,11 @@ def skip(
     payload: SkipRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
 ) -> PlanPayment:
     plan = get_owned_plan(db, current_user, plan_id)
     try:
-        payment = plan_service.skip_due_date(db, plan, payload.due_date)
+        payment = plan_service.skip_due_date(db, plan, payload.due_date, today)
     except plan_service.PlanRuleError as exc:
         raise _rule_error(exc) from None
     db.commit()
@@ -189,6 +208,80 @@ def undo_skip(
     plan = get_owned_plan(db, current_user, plan_id)
     try:
         plan_service.undo_skip(db, plan, due_date)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()
+
+
+@router.patch("/{plan_id}/debt", response_model=PlanRead)
+def update_debt(
+    plan_id: int,
+    payload: DebtUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> PlanRead:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        plan_service.update_debt(db, plan, payload)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()
+    db.refresh(plan)
+    return plan_service.plan_read(db, plan, today)
+
+
+@router.get("/{plan_id}/amortisation", response_model=AmortisationRead)
+def amortisation(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> AmortisationRead:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        return plan_service.amortisation_for(db, plan, today)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+
+
+@router.get("/{plan_id}/rate-changes", response_model=list[RateChangeRead])
+def list_rate_changes(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> list[DebtRateChange]:
+    plan = get_owned_plan(db, current_user, plan_id)
+    return plan_service.list_rate_changes(db, plan)
+
+
+@router.post("/{plan_id}/rate-changes", response_model=RateChangeRead, status_code=201)
+def add_rate_change(
+    plan_id: int,
+    payload: RateChangeCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DebtRateChange:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        change = plan_service.add_rate_change(db, plan, payload)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+    db.commit()
+    db.refresh(change)
+    return change
+
+
+@router.delete("/{plan_id}/rate-changes/{change_id}", status_code=204)
+def delete_rate_change(
+    plan_id: int,
+    change_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> None:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        plan_service.delete_rate_change(db, plan, change_id)
     except plan_service.PlanRuleError as exc:
         raise _rule_error(exc) from None
     db.commit()

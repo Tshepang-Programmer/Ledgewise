@@ -1,24 +1,32 @@
 # backend/app/services/payment_plans.py
 from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Literal
+from typing import Literal, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models.category import Classification
-from app.models.payment_plan import PaymentPlan, PlanPayment
+from app.models.payment_plan import DebtRateChange, DebtTerms, PaymentPlan, PlanPayment
 from app.schemas.payment_plan import (
+    AmortisationRead,
     CalendarItem,
+    DebtPlanCreate,
+    DebtSummary,
+    DebtUpdate,
     PayRequest,
     PlanCreate,
+    PlanRead,
     PlanStats,
     PlanUpdate,
+    RateChangeCreate,
+    ScheduleRow,
     UpcomingItem,
 )
 from app.schemas.transaction import TransactionCreate
-from app.services import schedule
+from app.services import amortisation, schedule
 from app.services import transactions as transaction_service
 from app.services.categories import get_category
 
@@ -73,11 +81,143 @@ def _payments_by_plan(db: Session, user_id: int) -> dict[int, list[PlanPayment]]
     return grouped
 
 
+# --- debt data and timelines -----------------------------------------------
+
+
+@dataclass(frozen=True)
+class DebtData:
+    terms: DebtTerms
+    changes: list[DebtRateChange]
+
+
+def _debts_by_plan(db: Session, user_id: int) -> dict[int, DebtData]:
+    changes: dict[int, list[DebtRateChange]] = defaultdict(list)
+    for change in db.scalars(
+        select(DebtRateChange)
+        .where(DebtRateChange.user_id == user_id)
+        .order_by(DebtRateChange.effective_date)
+    ):
+        changes[change.plan_id].append(change)
+    return {
+        terms.plan_id: DebtData(terms, changes.get(terms.plan_id, []))
+        for terms in db.scalars(select(DebtTerms).where(DebtTerms.user_id == user_id))
+    }
+
+
+def _debt_for(db: Session, plan: PaymentPlan) -> DebtData | None:
+    if plan.plan_type != "debt":
+        return None
+    terms = db.get(DebtTerms, plan.id)
+    if terms is None:
+        return None
+    return DebtData(terms, list_rate_changes(db, plan))
+
+
+@dataclass(frozen=True)
+class Timeline:
+    """When a plan's due dates stop, and what each one is planned to cost.
+
+    A bill is flat: the same amount until its end date, if it has one. A debt
+    takes both from its amortisation schedule: each month's instalment can
+    differ after a rate change, and the dates stop once the loan is repaid.
+    """
+
+    end: date | None
+    default_amount_cents: int
+    amounts: dict[date, int] = field(default_factory=dict)
+    rows: list[amortisation.Row] = field(default_factory=list)
+    debt: DebtSummary | None = None
+
+    def amount_for(self, due: date) -> int:
+        return self.amounts.get(due, self.default_amount_cents)
+
+
+def _current_rate(data: DebtData, today: date) -> int:
+    rate = data.terms.rate_bp
+    for change in data.changes:  # ordered by date
+        if change.effective_date <= today:
+            rate = change.rate_bp
+    return rate
+
+
+def _build_rows(
+    plan: PaymentPlan, data: DebtData, payments: list[PlanPayment], today: date
+) -> list[amortisation.Row]:
+    actuals = {
+        payment.due_date: (
+            amortisation.Actual("paid", payment.amount_cents or 0)
+            if payment.status == "paid"
+            else amortisation.Actual("skipped")
+        )
+        for payment in payments
+    }
+    return amortisation.build_schedule(
+        principal_cents=data.terms.principal_cents,
+        rate_bp=data.terms.rate_bp,
+        term_months=data.terms.term_months,
+        start_date=plan.start_date,
+        mode=cast(amortisation.InstalmentMode, data.terms.instalment_mode),
+        rate_changes=[
+            amortisation.RateChange(change.effective_date, change.rate_bp)
+            for change in data.changes
+        ],
+        actuals=actuals,
+        today=today,
+    )
+
+
+def _timeline(
+    plan: PaymentPlan,
+    payments: list[PlanPayment],
+    data: DebtData | None,
+    today: date,
+) -> Timeline:
+    if plan.plan_type != "debt" or data is None:
+        return Timeline(end=plan.end_date, default_amount_cents=plan.amount_cents)
+
+    rows = _build_rows(plan, data, payments, today)
+    summary = amortisation.summarise(rows, data.terms.principal_cents)
+    debt = DebtSummary(
+        principal_cents=data.terms.principal_cents,
+        rate_bp=_current_rate(data, today),
+        term_months=data.terms.term_months,
+        instalment_mode=cast(
+            Literal["keep_end_date", "keep_instalment"], data.terms.instalment_mode
+        ),
+        balance_cents=summary.balance_cents,
+        principal_repaid_cents=summary.principal_repaid_cents,
+        interest_so_far_cents=summary.interest_so_far_cents,
+        interest_to_come_cents=summary.interest_to_come_cents,
+        instalment_cents=summary.instalment_cents,
+        payments_remaining=summary.payments_remaining,
+        payoff_date=summary.payoff_date,
+        never_paid_off=summary.payoff_date is None,
+    )
+    return Timeline(
+        end=summary.payoff_date,
+        default_amount_cents=rows[-1].scheduled_cents,
+        amounts={row.due_date: row.scheduled_cents for row in rows},
+        rows=rows,
+        debt=debt,
+    )
+
+
+def _timeline_for(db: Session, plan: PaymentPlan, today: date) -> Timeline:
+    return _timeline(plan, list_payments(db, plan), _debt_for(db, plan), today)
+
+
 # --- the category rule -----------------------------------------------------
 
+_SECTION_FOR_TYPE = {"bill": Classification.EXPENSE, "debt": Classification.DEBT}
+_SECTION_NAME = {"bill": "Expenses", "debt": "Debt"}
+_PLAN_WORD = {"bill": "A bill", "debt": "A debt plan"}
 
-def _check_bill_category(db: Session, user_id: int, category_id: int) -> None:
-    """A bill pays into an active Expenses category of the user's own."""
+
+def _check_plan_category(
+    db: Session, user_id: int, category_id: int, plan_type: str
+) -> None:
+    """A plan pays into an active category of the user's own, from the section
+    that matches its type: Expenses for a bill, Debt for a debt plan."""
     category = get_category(db, user_id, category_id)
     if category is None:
         raise PlanRuleError(404, "Category not found")
@@ -85,15 +225,19 @@ def _check_bill_category(db: Session, user_id: int, category_id: int) -> None:
         raise PlanRuleError(
             409, "That category is archived. Restore it or pick another."
         )
-    if category.classification != Classification.EXPENSE:
-        raise PlanRuleError(422, "A bill needs a category from the Expenses section")
+    if category.classification != _SECTION_FOR_TYPE[plan_type]:
+        raise PlanRuleError(
+            422,
+            f"{_PLAN_WORD[plan_type]} needs a category from the "
+            f"{_SECTION_NAME[plan_type]} section",
+        )
 
 
 # --- plans -----------------------------------------------------------------
 
 
 def create_plan(db: Session, user_id: int, payload: PlanCreate) -> PaymentPlan:
-    _check_bill_category(db, user_id, payload.category_id)
+    _check_plan_category(db, user_id, payload.category_id, "bill")
     plan = PaymentPlan(
         user_id=user_id,
         category_id=payload.category_id,
@@ -109,11 +253,58 @@ def create_plan(db: Session, user_id: int, payload: PlanCreate) -> PaymentPlan:
     return plan
 
 
+def _first_instalment(principal_cents: int, rate_bp: int, term_months: int) -> int:
+    # The plan row needs a positive amount; a tiny loan can round to zero cents.
+    return max(
+        1, amortisation.monthly_instalment(principal_cents, rate_bp, term_months)
+    )
+
+
+def create_debt_plan(db: Session, user_id: int, payload: DebtPlanCreate) -> PaymentPlan:
+    _check_plan_category(db, user_id, payload.category_id, "debt")
+    plan = PaymentPlan(
+        user_id=user_id,
+        category_id=payload.category_id,
+        plan_type="debt",
+        name=payload.name,
+        # The first instalment, kept on the plan row for reference. The schedule
+        # is always worked out from the terms, never read back from here.
+        amount_cents=_first_instalment(
+            payload.principal_cents, payload.rate_bp, payload.term_months
+        ),
+        frequency="monthly",
+        start_date=payload.first_payment_date,
+        end_date=None,
+    )
+    db.add(plan)
+    db.flush()
+    db.add(
+        DebtTerms(
+            plan_id=plan.id,
+            user_id=user_id,
+            principal_cents=payload.principal_cents,
+            rate_bp=payload.rate_bp,
+            term_months=payload.term_months,
+            instalment_mode=payload.instalment_mode,
+        )
+    )
+    db.flush()
+    return plan
+
+
+_LOAN_TERM_FIELDS = ("amount_cents", "frequency", "start_date", "end_date")
+
+
 def update_plan(db: Session, plan: PaymentPlan, payload: PlanUpdate) -> PaymentPlan:
     sent = payload.model_fields_set
 
+    if plan.plan_type == "debt" and any(name in sent for name in _LOAN_TERM_FIELDS):
+        raise PlanRuleError(
+            422, "A debt plan's loan terms are changed from its loan settings"
+        )
+
     if payload.category_id is not None and payload.category_id != plan.category_id:
-        _check_bill_category(db, plan.user_id, payload.category_id)
+        _check_plan_category(db, plan.user_id, payload.category_id, plan.plan_type)
         plan.category_id = payload.category_id
     if payload.name is not None:
         plan.name = payload.name
@@ -135,35 +326,173 @@ def update_plan(db: Session, plan: PaymentPlan, payload: PlanUpdate) -> PaymentP
 
 
 def delete_plan(db: Session, plan: PaymentPlan) -> None:
-    """Delete the plan and its payment records. The transactions it created stay:
-    they are real money that moved."""
+    """Delete the plan and its payment records (and, for a debt, its loan terms
+    and rate history). The transactions it created stay: they are real money
+    that moved."""
     db.delete(plan)
     db.flush()
+
+
+# --- debt: loan settings and rate changes ----------------------------------
+
+
+def _require_debt(plan: PaymentPlan) -> None:
+    if plan.plan_type != "debt":
+        raise PlanRuleError(409, "This plan isn't a debt plan")
+
+
+def update_debt(db: Session, plan: PaymentPlan, payload: DebtUpdate) -> PaymentPlan:
+    _require_debt(plan)
+    terms = db.get(DebtTerms, plan.id)
+    if terms is None:  # a debt plan always has terms; this guards a broken row
+        raise PlanRuleError(409, "This debt plan has no loan terms")
+    sent = payload.model_fields_set
+
+    changes_terms = bool(
+        sent & {"principal_cents", "rate_bp", "term_months", "first_payment_date"}
+    )
+    if changes_terms:
+        has_payments = db.scalar(
+            select(PlanPayment.id).where(PlanPayment.plan_id == plan.id).limit(1)
+        )
+        if has_payments is not None:
+            raise PlanRuleError(
+                409,
+                "Payments are already recorded, so the loan terms can't change. "
+                "Record a rate change instead, or delete the plan and start again.",
+            )
+
+    if "first_payment_date" in sent and payload.first_payment_date is not None:
+        earliest_change = db.scalar(
+            select(func.min(DebtRateChange.effective_date)).where(
+                DebtRateChange.plan_id == plan.id
+            )
+        )
+        if (
+            earliest_change is not None
+            and earliest_change <= payload.first_payment_date
+        ):
+            raise PlanRuleError(
+                409, "A rate change is dated on or before that. Delete it first."
+            )
+        plan.start_date = payload.first_payment_date
+
+    if payload.principal_cents is not None:
+        terms.principal_cents = payload.principal_cents
+    if payload.rate_bp is not None:
+        terms.rate_bp = payload.rate_bp
+    if payload.term_months is not None:
+        terms.term_months = payload.term_months
+    if payload.instalment_mode is not None:
+        terms.instalment_mode = payload.instalment_mode
+
+    if changes_terms:
+        plan.amount_cents = _first_instalment(
+            terms.principal_cents, terms.rate_bp, terms.term_months
+        )
+    db.flush()
+    return plan
+
+
+def list_rate_changes(db: Session, plan: PaymentPlan) -> list[DebtRateChange]:
+    return list(
+        db.scalars(
+            select(DebtRateChange)
+            .where(
+                DebtRateChange.plan_id == plan.id,
+                DebtRateChange.user_id == plan.user_id,
+            )
+            .order_by(DebtRateChange.effective_date)
+        )
+    )
+
+
+def add_rate_change(
+    db: Session, plan: PaymentPlan, payload: RateChangeCreate
+) -> DebtRateChange:
+    _require_debt(plan)
+    if payload.effective_date <= plan.start_date:
+        raise PlanRuleError(
+            422,
+            "A rate change must be dated after the first payment. "
+            "To change the starting rate, edit the loan settings.",
+        )
+    change = DebtRateChange(
+        plan_id=plan.id,
+        user_id=plan.user_id,
+        effective_date=payload.effective_date,
+        rate_bp=payload.rate_bp,
+    )
+    db.add(change)
+    try:
+        db.flush()
+    except IntegrityError:
+        raise PlanRuleError(409, "A rate change already exists on that date") from None
+    return change
+
+
+def delete_rate_change(db: Session, plan: PaymentPlan, change_id: int) -> None:
+    change = db.scalar(
+        select(DebtRateChange).where(
+            DebtRateChange.id == change_id,
+            DebtRateChange.plan_id == plan.id,
+            DebtRateChange.user_id == plan.user_id,
+        )
+    )
+    if change is None:
+        raise PlanRuleError(404, "Rate change not found")
+    db.delete(change)
+    db.flush()
+
+
+def amortisation_for(db: Session, plan: PaymentPlan, today: date) -> AmortisationRead:
+    _require_debt(plan)
+    timeline = _timeline_for(db, plan, today)
+    if timeline.debt is None:
+        raise PlanRuleError(409, "This debt plan has no loan terms")
+    return AmortisationRead(
+        summary=timeline.debt,
+        rows=[
+            ScheduleRow(
+                number=row.number,
+                due_date=row.due_date,
+                rate_bp=row.rate_bp,
+                opening_cents=row.opening_cents,
+                interest_cents=row.interest_cents,
+                scheduled_cents=row.scheduled_cents,
+                payment_cents=row.payment_cents,
+                principal_cents=row.principal_cents,
+                closing_cents=row.closing_cents,
+                status=row.status,
+            )
+            for row in timeline.rows
+        ],
+    )
 
 
 # --- numbers for one plan --------------------------------------------------
 
 
 def compute_stats(
-    plan: PaymentPlan, payments: list[PlanPayment], today: date
+    plan: PaymentPlan, payments: list[PlanPayment], today: date, end: date | None
 ) -> PlanStats:
+    """`end` is the last due date: the plan's end date for a bill, the payoff
+    date for a debt. None means it goes on."""
     resolved = {payment.due_date for payment in payments}
     paid = [payment for payment in payments if payment.status == "paid"]
 
     next_due: date | None = None
     for n in range(schedule.MAX_OCCURRENCES):
         due = schedule.nth_occurrence(plan.start_date, plan.frequency, n)
-        if plan.end_date is not None and due > plan.end_date:
+        if end is not None and due > end:
             break
         if due not in resolved:
             next_due = due
             break
 
     remaining: int | None = None
-    if plan.end_date is not None:
-        every = schedule.occurrences(
-            plan.start_date, plan.frequency, plan.end_date, plan.end_date
-        )
+    if end is not None:
+        every = schedule.occurrences(plan.start_date, plan.frequency, end, end)
         remaining = sum(1 for due in every if due not in resolved)
 
     return PlanStats(
@@ -183,18 +512,28 @@ def compute_stats(
     )
 
 
-def plans_with_stats(
-    db: Session, user_id: int, today: date
-) -> list[tuple[PaymentPlan, PlanStats]]:
+def _read(
+    plan: PaymentPlan, payments: list[PlanPayment], timeline: Timeline, today: date
+) -> PlanRead:
+    stats = compute_stats(plan, payments, today, timeline.end)
+    return PlanRead.from_plan(plan, stats, timeline.debt)
+
+
+def plan_reads(db: Session, user_id: int, today: date) -> list[PlanRead]:
     payments = _payments_by_plan(db, user_id)
-    return [
-        (plan, compute_stats(plan, payments.get(plan.id, []), today))
-        for plan in list_plans(db, user_id)
-    ]
+    debts = _debts_by_plan(db, user_id)
+    reads: list[PlanRead] = []
+    for plan in list_plans(db, user_id):
+        own = payments.get(plan.id, [])
+        timeline = _timeline(plan, own, debts.get(plan.id), today)
+        reads.append(_read(plan, own, timeline, today))
+    return reads
 
 
-def plan_stats(db: Session, plan: PaymentPlan, today: date) -> PlanStats:
-    return compute_stats(plan, list_payments(db, plan), today)
+def plan_read(db: Session, plan: PaymentPlan, today: date) -> PlanRead:
+    payments = list_payments(db, plan)
+    timeline = _timeline(plan, payments, _debt_for(db, plan), today)
+    return _read(plan, payments, timeline, today)
 
 
 # --- upcoming and overdue --------------------------------------------------
@@ -207,11 +546,14 @@ def upcoming_items(
     Dates before today are overdue, including ones before the plan was created."""
     horizon = today + timedelta(days=days)
     payments = _payments_by_plan(db, user_id)
+    debts = _debts_by_plan(db, user_id)
     items: list[UpcomingItem] = []
     for plan in list_plans(db, user_id):
-        resolved = {payment.due_date for payment in payments.get(plan.id, [])}
+        own = payments.get(plan.id, [])
+        timeline = _timeline(plan, own, debts.get(plan.id), today)
+        resolved = {payment.due_date for payment in own}
         for due in schedule.occurrences(
-            plan.start_date, plan.frequency, horizon, plan.end_date
+            plan.start_date, plan.frequency, horizon, timeline.end
         ):
             if due in resolved:
                 continue
@@ -221,7 +563,7 @@ def upcoming_items(
                     plan_name=plan.name,
                     category_id=plan.category_id,
                     due_date=due,
-                    amount_cents=plan.amount_cents,
+                    amount_cents=timeline.amount_for(due),
                     status="overdue" if due < today else "upcoming",
                 )
             )
@@ -245,26 +587,33 @@ def calendar_items(
     because it really happened.
     """
     payments = _payments_by_plan(db, user_id)
+    debts = _debts_by_plan(db, user_id)
     items: list[CalendarItem] = []
     for plan in list_plans(db, user_id):
-        records = {payment.due_date: payment for payment in payments.get(plan.id, [])}
+        own = payments.get(plan.id, [])
+        timeline = _timeline(plan, own, debts.get(plan.id), today)
+        records = {payment.due_date: payment for payment in own}
         seen: set[date] = set()
         for due in schedule.occurrences(
-            plan.start_date, plan.frequency, end, plan.end_date
+            plan.start_date, plan.frequency, end, timeline.end
         ):
             if due < start:
                 continue
             seen.add(due)
-            items.append(_calendar_item(plan, due, records.get(due), today))
+            items.append(_calendar_item(plan, due, records.get(due), today, timeline))
         for due, record in records.items():
             if start <= due <= end and due not in seen:
-                items.append(_calendar_item(plan, due, record, today))
+                items.append(_calendar_item(plan, due, record, today, timeline))
     items.sort(key=lambda item: (item.due_date, item.plan_name.lower(), item.plan_id))
     return items
 
 
 def _calendar_item(
-    plan: PaymentPlan, due: date, record: PlanPayment | None, today: date
+    plan: PaymentPlan,
+    due: date,
+    record: PlanPayment | None,
+    today: date,
+    timeline: Timeline,
 ) -> CalendarItem:
     status: Literal["paid", "skipped", "overdue", "upcoming"]
     if record is not None and record.status == "paid":
@@ -274,7 +623,9 @@ def _calendar_item(
     else:
         status = "overdue" if due < today else "upcoming"
     amount = (
-        record.amount_cents if record and record.amount_cents else plan.amount_cents
+        record.amount_cents
+        if record and record.amount_cents
+        else timeline.amount_for(due)
     )
     return CalendarItem(
         plan_id=plan.id,
@@ -290,9 +641,11 @@ def _calendar_item(
 # --- paying and skipping ---------------------------------------------------
 
 
-def _check_due_date(db: Session, plan: PaymentPlan, due_date: date) -> None:
+def _check_due_date(
+    db: Session, plan: PaymentPlan, due_date: date, timeline: Timeline
+) -> None:
     if not schedule.is_occurrence(
-        plan.start_date, plan.frequency, due_date, plan.end_date
+        plan.start_date, plan.frequency, due_date, timeline.end
     ):
         raise PlanRuleError(422, "That date isn't a due date for this plan")
     existing = db.scalar(
@@ -310,9 +663,12 @@ def pay_due_date(
 ) -> PlanPayment:
     """Mark one due date paid: records the payment and creates the transaction
     (money out, in the plan's category) for what was actually paid."""
-    _check_due_date(db, plan, payload.due_date)
+    timeline = _timeline_for(db, plan, today)
+    _check_due_date(db, plan, payload.due_date, timeline)
     amount = (
-        payload.amount_cents if payload.amount_cents is not None else plan.amount_cents
+        payload.amount_cents
+        if payload.amount_cents is not None
+        else timeline.amount_for(payload.due_date)
     )
     paid_on = payload.paid_on or today
 
@@ -349,8 +705,10 @@ def pay_due_date(
     return _save_payment(db, payment)
 
 
-def skip_due_date(db: Session, plan: PaymentPlan, due_date: date) -> PlanPayment:
-    _check_due_date(db, plan, due_date)
+def skip_due_date(
+    db: Session, plan: PaymentPlan, due_date: date, today: date
+) -> PlanPayment:
+    _check_due_date(db, plan, due_date, _timeline_for(db, plan, today))
     payment = PlanPayment(
         plan_id=plan.id, user_id=plan.user_id, due_date=due_date, status="skipped"
     )
