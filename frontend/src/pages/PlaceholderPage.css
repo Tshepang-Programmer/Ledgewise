@@ -1,34 +1,106 @@
-.page-header {
+/* frontend/src/pages/PaymentPlannerPage.css */
+.planner-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 24px;
 }
 
-.page-title {
-  margin: 0 0 6px;
-  font-size: clamp(24px, 4vw, 30px);
-  font-weight: 650;
-  letter-spacing: -0.03em;
-  line-height: 1.2;
+.planner-title {
+  margin: 0;
+  font-size: 1.5rem;
 }
 
-.page-description {
-  margin: 0;
+.planner-description {
+  margin: 4px 0 0;
   color: var(--color-text-secondary);
 }
 
-.empty-state {
-  padding: 48px 24px;
-  border: 1px dashed var(--color-border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-  text-align: center;
+.planner-message {
+  color: var(--color-text-secondary);
 }
 
-.empty-state-title {
-  margin: 0 0 4px;
+.planner-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+}
+
+.planner-notice-text {
+  flex: 1;
+}
+
+.planner-section {
+  margin-bottom: 32px;
+}
+
+.planner-section-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.planner-badge {
+  color: var(--color-danger);
+  font-size: 0.8125rem;
   font-weight: 600;
 }
 
-.empty-state-text {
-  margin: 0;
+.planner-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 16px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
   color: var(--color-text-secondary);
+  text-align: center;
+}
+
+.planner-empty-title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.planner-empty-text {
+  margin: 0;
+}
+
+@media (max-width: 480px) {
+  .planner-header {
+    flex-direction: column;
+  }
+}
+
+.planner-tabs {
+  display: inline-flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background-secondary);
+}
+
+.planner-overdue {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.planner-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }

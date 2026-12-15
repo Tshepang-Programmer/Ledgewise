@@ -76,3 +76,181 @@
 .pp-plan:focus-within .tx-actions {
   opacity: 1;
 }
+
+/* Loans */
+.pp-debt {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.pp-debt-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pp-debt-balance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.pp-progress {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-background-secondary);
+}
+
+.pp-progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-success);
+}
+
+.pp-debt-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.pp-debt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pp-debt-actions .tx-actions {
+  margin-left: auto;
+}
+
+.pp-warning {
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--color-danger) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--color-danger) 8%, transparent);
+  color: var(--color-danger);
+  font-size: 0.875rem;
+}
+
+/* The monthly payment shown while the loan form is being filled in. */
+.pp-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.pp-preview-amount {
+  color: var(--color-text-primary);
+  font-size: 1.125rem;
+}
+
+.pp-advanced summary {
+  margin-bottom: 8px;
+  color: var(--color-text-secondary);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pp-subheading {
+  margin: 0 0 8px;
+  font-size: 0.9375rem;
+}
+
+.pp-rate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pp-rate-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+
+/* Schedule table */
+.pp-schedule {
+  max-height: 360px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.pp-schedule[data-refreshing="true"] {
+  opacity: 0.55;
+}
+
+.pp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pp-table th,
+.pp-table td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.pp-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--color-background-secondary);
+  color: var(--color-text-secondary);
+  font-weight: 600;
+}
+
+.pp-num {
+  text-align: right !important;
+}
+
+.pp-table tr[data-status="overdue"] {
+  background: color-mix(in srgb, var(--color-danger) 6%, transparent);
+}
+
+.pp-status {
+  font-weight: 600;
+}
+
+.pp-status[data-status="paid"] {
+  color: var(--color-success);
+}
+
+.pp-status[data-status="overdue"] {
+  color: var(--color-danger);
+}
+
+.pp-status[data-status="skipped"],
+.pp-status[data-status="scheduled"] {
+  color: var(--color-text-secondary);
+}
+
+.pp-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

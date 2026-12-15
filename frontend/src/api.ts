@@ -257,6 +257,7 @@ export type PaymentPlan = {
   start_date: string;
   end_date: string | null;
   stats: PlanStats;
+  debt: DebtSummary | null; // present for loans, null for bills
 };
 
 export type PlanInput = {
@@ -366,4 +367,117 @@ export type CalendarItem = {
 // paid and skipped ones too.
 export function listCalendar(from: string, to: string): Promise<CalendarItem[]> {
   return request<CalendarItem[]>(`/payment-plans/calendar?from=${from}&to=${to}`);
+}
+// ---- Debt plans (loans) ----------------------------------------------------
+
+export type InstalmentMode = "keep_end_date" | "keep_instalment";
+
+export type DebtSummary = {
+  principal_cents: number;
+  rate_bp: number; // the rate in force today, in basis points: 1175 is 11.75%
+  starting_rate_bp: number; // the rate the loan began with
+  term_months: number;
+  instalment_mode: InstalmentMode;
+  balance_cents: number;
+  principal_repaid_cents: number;
+  interest_so_far_cents: number;
+  interest_to_come_cents: number;
+  instalment_cents: number; // the next scheduled payment; 0 once repaid
+  payments_remaining: number;
+  payoff_date: string | null;
+  never_paid_off: boolean; // the payments don't cover the interest
+};
+
+export type DebtInput = {
+  name: string;
+  category_id: number;
+  principal_cents: number;
+  rate_bp: number;
+  term_months: number;
+  first_payment_date: string;
+  instalment_mode: InstalmentMode;
+};
+
+export type ScheduleRow = {
+  number: number;
+  due_date: string;
+  rate_bp: number;
+  opening_cents: number;
+  interest_cents: number;
+  scheduled_cents: number;
+  payment_cents: number;
+  principal_cents: number;
+  closing_cents: number;
+  status: "paid" | "skipped" | "overdue" | "scheduled";
+};
+
+export type Amortisation = { summary: DebtSummary; rows: ScheduleRow[] };
+
+export type RateChange = {
+  id: number;
+  plan_id: number;
+  effective_date: string;
+  rate_bp: number;
+};
+
+export type DebtPreview = {
+  instalment_cents: number;
+  total_interest_cents: number;
+  total_paid_cents: number;
+};
+
+export function createDebtPlan(input: DebtInput): Promise<PaymentPlan> {
+  return request<PaymentPlan>("/payment-plans/debts", {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(input),
+  });
+}
+
+// Loan terms (amount, rate, term, first payment) only change before any payment
+// is recorded. The repayment mode can change at any time.
+export function updateDebt(
+  id: number,
+  changes: Partial<Omit<DebtInput, "name" | "category_id">>,
+): Promise<PaymentPlan> {
+  return request<PaymentPlan>(`/payment-plans/${id}/debt`, {
+    method: "PATCH",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(changes),
+  });
+}
+
+export function getAmortisation(id: number): Promise<Amortisation> {
+  return request<Amortisation>(`/payment-plans/${id}/amortisation`);
+}
+
+export function listRateChanges(id: number): Promise<RateChange[]> {
+  return request<RateChange[]>(`/payment-plans/${id}/rate-changes`);
+}
+
+export function addRateChange(
+  id: number,
+  input: { effective_date: string; rate_bp: number },
+): Promise<RateChange> {
+  return request<RateChange>(`/payment-plans/${id}/rate-changes`, {
+    method: "POST",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteRateChange(id: number, changeId: number): Promise<void> {
+  return request<void>(`/payment-plans/${id}/rate-changes/${changeId}`, { method: "DELETE" });
+}
+
+// The instalment and total interest for a loan, worked out by the server with
+// the same maths a saved plan uses. Nothing is saved.
+export function previewDebt(
+  principalCents: number,
+  rateBp: number,
+  termMonths: number,
+): Promise<DebtPreview> {
+  return request<DebtPreview>(
+    `/payment-plans/debt-preview?principal_cents=${principalCents}&rate_bp=${rateBp}&term_months=${termMonths}`,
+  );
 }
