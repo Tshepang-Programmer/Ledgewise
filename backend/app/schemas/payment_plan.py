@@ -85,6 +85,7 @@ class DebtSummary(BaseModel):
 
     principal_cents: int
     rate_bp: int  # the rate in force today
+    starting_rate_bp: int  # the rate the loan began with
     term_months: int
     instalment_mode: InstalmentModeName
     balance_cents: int
@@ -222,3 +223,11 @@ class ScheduleRow(BaseModel):
 class AmortisationRead(BaseModel):
     summary: DebtSummary
     rows: list[ScheduleRow]
+
+
+class DebtPreview(BaseModel):
+    """What a loan would cost, worked out before anything is saved."""
+
+    instalment_cents: int
+    total_interest_cents: int
+    total_paid_cents: int

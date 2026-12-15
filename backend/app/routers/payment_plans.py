@@ -13,6 +13,7 @@ from app.schemas.payment_plan import (
     AmortisationRead,
     CalendarItem,
     DebtPlanCreate,
+    DebtPreview,
     DebtUpdate,
     PaymentRead,
     PayRequest,
@@ -24,6 +25,7 @@ from app.schemas.payment_plan import (
     SkipRequest,
     UpcomingItem,
 )
+from app.schemas.transaction import MAX_AMOUNT_CENTS
 from app.services import payment_plans as plan_service
 
 router = APIRouter(prefix="/payment-plans", tags=["payment plans"])
@@ -80,6 +82,17 @@ def create_debt_plan(
     db.commit()
     db.refresh(plan)
     return plan_service.plan_read(db, plan, today)
+
+
+# Also declared before "/{plan_id}".
+@router.get("/debt-preview", response_model=DebtPreview)
+def debt_preview(
+    principal_cents: Annotated[int, Query(gt=0, le=MAX_AMOUNT_CENTS)],
+    rate_bp: Annotated[int, Query(ge=0, le=10_000)],
+    term_months: Annotated[int, Query(ge=1, le=600)],
+    current_user: User = Depends(get_current_user),
+) -> DebtPreview:
+    return plan_service.preview_debt(principal_cents, rate_bp, term_months)
 
 
 # Declared before "/{plan_id}" so "upcoming" isn't read as a plan id.

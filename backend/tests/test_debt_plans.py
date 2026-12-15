@@ -122,6 +122,7 @@ def test_creating_a_debt_plan(client: TestClient, today: date) -> None:
     assert plan["amount_cents"] == 888_488  # R8 884.88, the D20 test vector
     assert plan["debt"]["balance_cents"] == 10_000_000
     assert plan["debt"]["rate_bp"] == 1200
+    assert plan["debt"]["starting_rate_bp"] == 1200
     assert plan["debt"]["term_months"] == 12
     assert plan["debt"]["instalment_mode"] == "keep_end_date"
     assert plan["debt"]["instalment_cents"] == 888_488
@@ -581,6 +582,7 @@ def test_the_summary_shows_the_rate_in_force_today(
     read = client.get(f"/payment-plans/{plan['id']}", headers=headers).json()
 
     assert read["debt"]["rate_bp"] == 1500
+    assert read["debt"]["starting_rate_bp"] == 1200  # what the loan began with
 
 
 def test_rate_changes_are_listed_oldest_first(client: TestClient, today: date) -> None:
@@ -959,3 +961,82 @@ def test_another_users_debt_plans_are_invisible(
 
     assert client.get("/payment-plans", headers=bob).json() == []
     assert upcoming(client, bob) == []
+
+
+# --- the preview -----------------------------------------------------------
+
+
+def preview(client: TestClient, headers: dict[str, str], **params):
+    return client.get(
+        "/payment-plans/debt-preview",
+        headers=headers,
+        params={
+            "principal_cents": 10_000_000,
+            "rate_bp": 1200,
+            "term_months": 12,
+            **params,
+        },
+    )
+
+
+def test_preview_needs_login(client: TestClient) -> None:
+    assert client.get("/payment-plans/debt-preview").status_code == 401
+
+
+def test_preview_matches_the_test_vectors(client: TestClient) -> None:
+    headers = auth_headers(client, "alice@example.com")
+
+    short = preview(client, headers).json()
+    home = preview(
+        client, headers, principal_cents=100_000_000, rate_bp=1175, term_months=240
+    ).json()
+
+    assert short["instalment_cents"] == 888_488
+    assert home["instalment_cents"] == 1_083_707
+
+
+def test_preview_totals_add_up(client: TestClient) -> None:
+    headers = auth_headers(client, "alice@example.com")
+
+    body = preview(client, headers).json()
+
+    assert body["total_paid_cents"] == 10_000_000 + body["total_interest_cents"]
+    assert 0 < body["total_interest_cents"] < 10_000_000
+
+
+def test_preview_of_a_loan_with_no_interest(client: TestClient) -> None:
+    headers = auth_headers(client, "alice@example.com")
+
+    body = preview(client, headers, rate_bp=0).json()
+
+    assert body["total_interest_cents"] == 0
+    assert body["total_paid_cents"] == 10_000_000
+
+
+def test_preview_agrees_with_the_plan_it_would_create(
+    client: TestClient, today: date
+) -> None:
+    headers = auth_headers(client, "alice@example.com")
+    plan = make_debt(client, headers, create_category(client, headers))
+
+    body = preview(client, headers).json()
+
+    assert body["instalment_cents"] == plan["amount_cents"]
+    assert body["total_interest_cents"] == plan["debt"]["interest_to_come_cents"]
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"principal_cents": 0},
+        {"rate_bp": -1},
+        {"rate_bp": 10_001},
+        {"term_months": 0},
+        {"term_months": 601},
+        {"principal_cents": "lots"},
+    ],
+)
+def test_preview_rejects_bad_numbers(client: TestClient, params: dict) -> None:
+    headers = auth_headers(client, "alice@example.com")
+
+    assert preview(client, headers, **params).status_code == 422

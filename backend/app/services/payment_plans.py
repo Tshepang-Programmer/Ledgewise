@@ -14,6 +14,7 @@ from app.schemas.payment_plan import (
     AmortisationRead,
     CalendarItem,
     DebtPlanCreate,
+    DebtPreview,
     DebtSummary,
     DebtUpdate,
     PayRequest,
@@ -180,6 +181,7 @@ def _timeline(
     debt = DebtSummary(
         principal_cents=data.terms.principal_cents,
         rate_bp=_current_rate(data, today),
+        starting_rate_bp=data.terms.rate_bp,
         term_months=data.terms.term_months,
         instalment_mode=cast(
             Literal["keep_end_date", "keep_instalment"], data.terms.instalment_mode
@@ -257,6 +259,28 @@ def _first_instalment(principal_cents: int, rate_bp: int, term_months: int) -> i
     # The plan row needs a positive amount; a tiny loan can round to zero cents.
     return max(
         1, amortisation.monthly_instalment(principal_cents, rate_bp, term_months)
+    )
+
+
+def preview_debt(principal_cents: int, rate_bp: int, term_months: int) -> DebtPreview:
+    """The instalment and total interest for a loan paid exactly as planned.
+
+    Uses the same maths as a saved plan, so the number you see while filling in
+    the form is the number you get. Nothing is stored.
+    """
+    when = date(2000, 1, 1)
+    rows = amortisation.build_schedule(
+        principal_cents=principal_cents,
+        rate_bp=rate_bp,
+        term_months=term_months,
+        start_date=when,
+        today=when,  # every row is "scheduled": nothing has happened yet
+    )
+    interest = sum(row.interest_cents for row in rows)
+    return DebtPreview(
+        instalment_cents=_first_instalment(principal_cents, rate_bp, term_months),
+        total_interest_cents=interest,
+        total_paid_cents=sum(row.payment_cents for row in rows),
     )
 
 
@@ -737,3 +761,4 @@ def undo_skip(db: Session, plan: PaymentPlan, due_date: date) -> None:
         raise PlanRuleError(409, "That payment was paid, not skipped")
     db.delete(payment)
     db.flush()
+    
