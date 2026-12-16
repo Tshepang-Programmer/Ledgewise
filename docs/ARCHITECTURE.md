@@ -1,6 +1,6 @@
 # Architecture notes
 
-How Ledgewise is organised, and why. Last updated 2026-12-08 (after the category foundations). Update this file in the same branch as any change to the structure, and say why.
+How Ledgewise is organised, and why. Last updated 2026-12-16 (after the Payment Planner). Update this file in the same branch as any change to the structure, and say why.
 
 ## The big picture
 ```
@@ -19,10 +19,11 @@ backend/
     db.py            engine, session factory, Base, get_db dependency
     security.py      password hashing and JWT creation (pure functions)
     dependencies.py  get_current_user: who is making this request?
-    models/          SQLAlchemy tables (user.py, category.py, transaction.py)
+    models/          SQLAlchemy tables (user.py, category.py, transaction.py, payment_plan.py)
     schemas/         Pydantic request and response shapes
-    routers/         HTTP endpoints, one file per resource (auth.py, categories.py, transactions.py)
-    services/        owner-scoped queries and business rules (categories.py, transactions.py)
+    routers/         HTTP endpoints, one file per resource (auth.py, categories.py, transactions.py, payment_plans.py)
+    services/        owner-scoped queries and business rules (categories.py, transactions.py, payment_plans.py),
+                     plus two pure modules with no database or clock: schedule.py (due-date rules) and amortisation.py (loan maths)
   migrations/        Alembic: env.py and versions/ (one file per schema change)
   scripts/           one-off maintenance scripts, run as `python -m scripts.<name>`
   tests/             pytest; conftest.py builds the test database
@@ -62,6 +63,9 @@ categoryStyles.ts  the icon and colour keys offered in the edit dialog
 categoryOptions.ts the grouped "Parent › Child" list used by category selects
 money.ts           parseRand (text to cents) and formatRand; the only place money is converted
 transactionGroups.ts  groups the transaction list into days ("Today", "Tue, 1 Dec 2026")
+planDates.ts       plan wording and date helpers; calendarDates.ts builds calendar grids
+rates.ts           parseRate and formatRate (rates travel as whole basis points)
+loanModes.ts       the wording for the two loan repayment modes
 App.tsx            the route table and the two guards (RequireAuth, PublicOnly)
 api.ts             the ONLY place that talks to the backend
 nav.ts             sidebar items; also generates the routes
@@ -75,7 +79,10 @@ components/        reusable pieces, each with its CSS beside it
   SubmitButton, LinkButton, ThemeSelector,
   CategoryIcon, CategoryRow, CategorySection, AddCategoryForm,
   EditCategoryDialog, DeleteCategoryDialog,
-  TransactionRow, TransactionDialog, TransactionFilterBar
+  TransactionRow, TransactionDialog, TransactionFilterBar,
+  PlanRow, DebtRow, DueRow, PlanDialog, DebtDialog, RateDialog, RatePreview,
+  PayDialog, ExtraPaymentDialog, PriceDialog, AmortisationTable,
+  PlannerCalendar and the Calendar Day, Week, Month and Year views
 hooks/             useFormSubmit, useDismiss (close a popup on an outside
                    press or Escape), useLocalStorageState (a useState that
                    remembers its value between visits)
@@ -122,6 +129,15 @@ pages/             one component per screen (LoginPage, RegisterPage,
 - The search box keeps its own text and updates the URL 300 ms after typing stops.
 - Amounts are formatted only through `formatRand`, and the sign decides the colour and the +/− mark (never colour alone).
 
+### The Payment Planner (added in Phase 4)
+- **A plan stores its rule, not its dates (D32).** Only paid and skipped payments are rows (`plan_payments`). Upcoming, overdue and calendar items are computed from the rule and "today" (Africa/Johannesburg, a fixed UTC+2). `get_today` is a dependency, so tests can fix the date. The trade-off is recomputing on each view, in return for nothing to keep in sync when a plan is edited.
+- **One plans table, loan data beside it (D33).** `payment_plans` holds bills, loans and investment contributions (`plan_type`). Loan-only data is in `debt_terms` and `debt_rate_changes`.
+- **A Timeline hides the difference (D34).** The service builds a `Timeline` (end date, the amount for each due date, schedule rows). Bills are flat; loans take both from the amortisation schedule. Upcoming, calendar, pay defaults and stats all read it, so none of them care about the plan type.
+- **Loan maths is pure (D35).** `amortisation.py` has no database and no clock, uses `Decimal`, monthly compounding and rates in basis points, and is tested against known figures.
+- **Projections are read-only (D38 to D40).** They live under `/payment-plans/{id}/projections/` (extra payment, rate, price), rebuild the schedule with a change applied, and save nothing.
+- **Route order matters.** Fixed paths (`/upcoming`, `/calendar`, `/debt-preview`, `/debts`) are declared before `/{plan_id}`, so FastAPI doesn't read them as an id.
+- **Frontend:** `PaymentPlannerPage` owns the data and a `version` counter that the calendar and schedule watch, so one `refresh()` reloads everything. Dialogs use the native `<dialog>`. What-if panels fetch after a short pause and show a result only if its request key still matches the inputs, so a late answer can't overwrite a newer one.
+
 ## Where does new code go? (a feature checklist)
 **Backend**
 1. Model in `models/` and import it in `migrations/env.py` and `tests/conftest.py`.
@@ -139,6 +155,8 @@ pages/             one component per screen (LoginPage, RegisterPage,
 Update `PLAN.md` for status, `DECISIONS.md` if a choice was made, and this file if the structure changed.
 
 ## Known limitations (on purpose, for now)
+- Payment Planner: no per-plan payment history, a paid payment can't be undone or edited, and investment contributions have no growth projection.
+- Planned bills are not yet counted in any budget or total (Phase 5 and 6 decide how).
 - The Transactions list has no totals, no sorting choices and no export yet (Phase 6). Filters are not remembered once you leave the page.
 - Day labels ("Today") are computed when the list loads, so they go stale if the page is left open past midnight.
 - Category reordering by drag works with a mouse only: no touch or keyboard route yet (D28).

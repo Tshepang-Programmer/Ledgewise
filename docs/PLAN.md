@@ -1,6 +1,6 @@
 # Ledgewise plan
 
-Last updated 2026-12-12. Update the status table at the end of every phase or slice.
+Last updated 2026-12-16. Update the status table at the end of every phase or slice.
 
 ## Roadmap
 
@@ -10,7 +10,7 @@ Last updated 2026-12-12. Update the status table at the end of every phase or sl
 | 1 | Auth, backend and UI: register, login (JWT), `/auth/me`, themed login and register pages | Mixed | Done |
 | 2 | Categories: four classifications, nesting, lifecycle, customisation | Build, with explanation | Done |
 | 3 | Transactions: the core feature | Build, with explanation | Done |
-| 4 | Payment Planner: scheduled bills, debt repayments, investment contributions | Mixed | New |
+| 4 | Payment Planner: scheduled bills, debt repayments, investment contributions | Mixed | Done |
 | 5 | Budgets and savings goals | Mixed | |
 | 6 | Personal analytics: summaries, dashboard, charts, CSV export | Mixed | |
 | 7 | Hardening: make it safe to trust with real data | Mixed | |
@@ -55,15 +55,19 @@ Decisions made along the way are D29 to D31. The open Debt and Investment questi
 
 ## Phase 4: Payment Planner (spec in `docs/specs/payment-planner.md`)
 
-| Slice | Delivers |
-|---|---|
-| **4.1 Bills** | Plans with schedules (weekly, fortnightly, monthly, quarterly, yearly), optional end date, upcoming and overdue list, mark paid (creates a transaction), skip, per-plan counts |
-| **4.2 Debt plans** | Balance, rate, term, instalment; rate changes with effective dates; interest and principal tracking |
-| **4.3 Projections** | Extra-payment projections comparing a shorter term with a lower instalment; loan interest changes and bill price changes; assumptions shown |
-| **4.4 Investment contributions** | Contribution plans tracked like bills; no growth projections |
+| Slice | Delivers | Status |
+|---|---|---|
+| **4.1 Bills** | Plans with schedules (weekly, fortnightly, monthly, quarterly, yearly), optional end date, upcoming and overdue list, mark paid (creates a transaction), skip, undo skip, per-plan counts; the Payment Planner page; a calendar with day, week, month and year views | Done |
+| **4.2 Debt plans** | Principal, rate, term, instalment; amortisation schedule; rate changes with effective dates; two repayment modes (keep end date or keep instalment); interest and principal tracking; loan preview | Done |
+| **4.3 Projections** | Extra-payment what-if (shorter term versus lower instalment); interest-rate what-if; bill price what-if over 12 months; assumptions shown; nothing is saved | Done |
+| **4.4 Investment contributions** | Contribution plans tracked like bills, in the Investments section; no growth projections | Done |
+
+**Phase 4 was finished on 2026-12-16** (514 backend tests passing). Decisions D32 to D41. The handoff summary is `docs/phases/PHASE-4.md`.
+
+Not built (backlog): a per-plan payment history view; undoing a paid payment; editing a recorded payment; investment growth projections (Phase 6 or later).
 
 ## Later phases (notes)
-- **5 Budgets and savings goals:** monthly limit per category versus actual spending (monthly only at first; decide on rollover). Savings goals with contributions (decide whether a contribution is a transaction).
+- **5 Budgets and savings goals:** monthly limit per category versus actual spending (monthly only at first; decide on rollover). Savings goals with contributions (decide whether a contribution is a transaction). Open question carried from Phase 4: do planned bills that are still unpaid count against a budget as committed money, or only once paid? Debt and Investment transactions are classified by sign (D31); a budget needs a rule for them too.
 - **6 Personal analytics:** SQL aggregation (`group_by`, `func.sum`), one focused chart at a time, CSV export. Investment growth projections are deferred to here or later.
 - **7 Hardening:** consistent error responses, edge-case validation, coverage gaps, login rate limiting, CORS and secrets review, move the token from `localStorage` to an httpOnly cookie, rotate secrets.
 - **8 Azure:** likely Azure Database for PostgreSQL, App Service or Container Apps for the API, Static Web Apps for the frontend, Key Vault for secrets. Decide on Docker and CI here, and on scheduled jobs if reminders are wanted.
@@ -74,8 +78,9 @@ Decisions made along the way are D29 to D31. The open Debt and Investment questi
 - [ ] Replace the weak `JWT_SECRET` in `.env` with a random one (see README).
 - [ ] Confirm `.env.example` lists every variable.
 - [x] Merge `feature/auth-frontend` into `main`.
-- [ ] Merge `feature/category-customisation` and `feature/transactions` into `main` (no direct commits to main), then start Phase 4 on a fresh branch.
+- [ ] Merge the open feature branches into `main` through pull requests (no direct commits to main). Suggested order: `feature/category-customisation`, `feature/transactions`, `feature/payment-plans-bills`, `feature/payment-planner-page`, `feature/debt-plans`, then the branches for the calendar, projections and investments. Start Phase 5 on a fresh branch afterwards.
 - [ ] Tidy: move the shared `.cat-input` and `.cat-button` styles out of `CategorySection.css` into a shared forms stylesheet; set `echo=False` on the SQLAlchemy engine; deduplicate the test helpers (`auth_headers`, `create_category`, `add`) that are now copied across seven test files into `conftest.py`; merge the `.tx-*` and `.cat-*` button and input styles into one shared stylesheet.
 - [ ] The "Today" and "Yesterday" labels on the Transactions page are worked out when the list loads, so a page left open past midnight shows stale labels until it reloads.
+- [ ] Install mypy in the dev environment (`pip install mypy`, with a dev requirements file if there is one) and run `mypy app` before each merge.
 - [ ] Optional, and only after asking: delete the stale remote branch `Laptop/feature/categories`.
 - [x] Docs copied into the repo and committed.
