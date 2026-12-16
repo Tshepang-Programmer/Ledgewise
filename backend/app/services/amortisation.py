@@ -18,7 +18,7 @@ instalment everywhere else. Nothing is stored: given the same inputs the same
 rows come out every time (D19).
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal, localcontext
@@ -71,6 +71,7 @@ class Row:
     principal_cents: int  # payment minus interest; negative if the balance grew
     closing_cents: int
     status: RowStatus
+    extra_cents: int = 0  # extra paid on top of the instalment (projections only)
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,8 @@ def build_schedule(
     mode: InstalmentMode = "keep_end_date",
     rate_changes: Sequence[RateChange] = (),
     actuals: Mapping[date, Actual] | None = None,
+    extras: Mapping[date, int] | None = None,
+    recalculate_after: Collection[date] = (),
     today: date,
 ) -> list[Row]:
     """Every period of the loan, from the first due date until the balance is zero.
@@ -132,6 +135,12 @@ def build_schedule(
     `keep_end_date`: when the rate changes the instalment is recalculated from the
     balance at that point so the loan still ends on the planned last date.
     `keep_instalment`: the instalment never changes, so the loan ends sooner or later.
+
+    `extras` and `recalculate_after` are for "what if" projections. An extra is
+    paid on top of the instalment on a still-scheduled due date (never on one that
+    was paid, skipped or missed). After a due date in `recalculate_after` the
+    instalment is worked out again from the new balance and the remaining months,
+    which turns a lump sum into a lower instalment instead of an earlier finish.
 
     A due date with no record is *overdue* if it is before `today` (nothing was
     paid, so interest keeps adding up) and *scheduled* otherwise. The loan can run
@@ -143,6 +152,7 @@ def build_schedule(
         raise ValueError("term must be at least 1 month")
 
     actuals = actuals or {}
+    extras = extras or {}
     changes = sorted(rate_changes, key=lambda change: change.effective)
 
     def rate_at(due: date) -> int:
@@ -181,11 +191,14 @@ def build_schedule(
 
         actual = actuals.get(due)
         status: RowStatus
+        extra = 0
         if actual is None:
             if due < today:
                 status, payment = "overdue", 0
             else:
-                status, payment = "scheduled", scheduled
+                status = "scheduled"
+                payment = min(scheduled + extras.get(due, 0), owed)
+                extra = max(0, payment - scheduled)
         elif actual.status == "skipped":
             status, payment = "skipped", 0
         else:
@@ -204,9 +217,15 @@ def build_schedule(
                 principal_cents=payment - interest,
                 closing_cents=closing,
                 status=status,
+                extra_cents=extra,
             )
         )
         opening = closing
+        if due in recalculate_after and closing > 0 and index + 1 < term_months:
+            next_due = schedule.nth_occurrence(start_date, "monthly", index + 1)
+            instalment = monthly_instalment(
+                closing, rate_at(next_due), term_months - index - 1
+            )
         if closing == 0 or closing > principal_cents * RUNAWAY_MULTIPLE:
             break
 

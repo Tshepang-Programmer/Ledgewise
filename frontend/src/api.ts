@@ -481,3 +481,71 @@ export function previewDebt(
     `/payment-plans/debt-preview?principal_cents=${principalCents}&rate_bp=${rateBp}&term_months=${termMonths}`,
   );
 }
+
+export type ExtraPaymentOutcome = {
+  key: "finish_sooner" | "lower_instalment";
+  title: string;
+  payoff_date: string | null;
+  payments_remaining: number;
+  instalment_cents: number;
+  interest_to_come_cents: number;
+  interest_saved_cents: number;
+  months_saved: number;
+  extra_paid_cents: number;
+};
+
+export type ExtraPaymentProjection = {
+  kind: "once" | "monthly";
+  extra_cents: number;
+  from_date: string;
+  baseline: ExtraPaymentOutcome;
+  outcomes: ExtraPaymentOutcome[];
+  assumptions: string[];
+};
+
+// A what-if for a loan: nothing is saved. Leave fromDate empty to start with the
+// next payment.
+export function projectExtraPayment(
+  planId: number,
+  extraCents: number,
+  kind: "once" | "monthly",
+  fromDate: string,
+): Promise<ExtraPaymentProjection> {
+  const params = new URLSearchParams({ extra_cents: String(extraCents), kind });
+  if (fromDate) params.set("from_date", fromDate);
+  return request<ExtraPaymentProjection>(
+    `/payment-plans/${planId}/projections/extra-payment?${params.toString()}`,
+  );
+}
+
+// frontend/src/api.ts  (APPEND everything below to the BOTTOM of api.ts. Keep the rest.)
+
+export type RateOutcome = {
+  payoff_date: string | null;
+  payments_remaining: number;
+  instalment_cents: number;
+  interest_to_come_cents: number;
+};
+
+export type RateProjection = {
+  rate_bp: number;
+  from_date: string;
+  instalment_mode: "keep_end_date" | "keep_instalment";
+  baseline: RateOutcome;
+  scenario: RateOutcome;
+  instalment_change_cents: number;
+  interest_change_cents: number;
+  months_change: number;
+  assumptions: string[];
+};
+
+// A what-if for a different interest rate: nothing is saved.
+export function projectRate(
+  planId: number,
+  rateBp: number,
+  fromDate: string,
+): Promise<RateProjection> {
+  return request<RateProjection>(
+    `/payment-plans/${planId}/projections/rate?rate_bp=${rateBp}&from_date=${fromDate}`,
+  );
+}

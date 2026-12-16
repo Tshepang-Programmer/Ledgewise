@@ -359,3 +359,81 @@ def test_summary_of_a_repaid_loan() -> None:
 def test_building_a_schedule_with_bad_inputs_is_refused(kwargs: dict) -> None:
     with pytest.raises(ValueError):
         schedule_for(**kwargs)
+
+
+# --- "what if" extras ------------------------------------------------------
+
+
+def test_a_lump_sum_shortens_the_loan_and_saves_interest() -> None:
+    plain = schedule_for(term_months=60)
+    with_extra = schedule_for(term_months=60, extras={date(2027, 6, 1): 2_000_000})
+
+    assert len(with_extra) < len(plain)
+    assert sum(r.interest_cents for r in with_extra) < sum(
+        r.interest_cents for r in plain
+    )
+    row = next(r for r in with_extra if r.due_date == date(2027, 6, 1))
+    assert row.extra_cents == 2_000_000
+    assert row.payment_cents == row.scheduled_cents + 2_000_000
+
+
+def test_a_lump_sum_with_recalculation_lowers_the_instalment_and_keeps_the_end() -> (
+    None
+):
+    day = date(2027, 6, 1)
+    plain = schedule_for(term_months=60)
+
+    rows = schedule_for(
+        term_months=60, extras={day: 2_000_000}, recalculate_after=[day]
+    )
+
+    assert len(rows) == 60
+    assert rows[-1].closing_cents == 0
+    after = next(r for r in rows if r.due_date == date(2027, 7, 1))
+    before = next(r for r in plain if r.due_date == date(2027, 7, 1))
+    assert after.scheduled_cents < before.scheduled_cents
+
+
+def test_a_monthly_extra_ends_the_loan_earlier_still() -> None:
+    every_month = {date(2027 + (m // 12), m % 12 + 1, 1): 100_000 for m in range(120)}
+    plain = schedule_for(term_months=60)
+
+    rows = schedule_for(term_months=60, extras=every_month)
+
+    assert len(rows) < len(plain)
+    assert rows[-1].closing_cents == 0
+
+
+def test_extras_are_ignored_on_dates_that_already_happened() -> None:
+    actuals = {START: Actual("paid", 888_488)}
+
+    rows = schedule_for(
+        actuals=actuals, extras={START: 500_000}, today=date(2027, 1, 20)
+    )
+
+    assert rows[0].status == "paid"
+    assert rows[0].extra_cents == 0
+    assert rows[0].payment_cents == 888_488
+
+
+def test_an_extra_on_a_missed_date_is_ignored() -> None:
+    rows = schedule_for(extras={START: 500_000}, today=date(2027, 1, 20))
+
+    assert rows[0].status == "overdue"
+    assert rows[0].extra_cents == 0
+
+
+def test_an_extra_bigger_than_the_balance_stops_at_zero() -> None:
+    rows = schedule_for(extras={START: 999_999_999})
+
+    assert len(rows) == 1
+    assert rows[0].closing_cents == 0
+    assert rows[0].payment_cents == 10_100_000
+
+
+def test_extras_leave_the_planned_instalment_unchanged() -> None:
+    plain = schedule_for()[0]
+
+    with_extra = schedule_for(extras={START: 500_000})[0]
+
+    assert with_extra.scheduled_cents == plain.scheduled_cents

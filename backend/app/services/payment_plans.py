@@ -1,5 +1,6 @@
 # backend/app/services/payment_plans.py
 from collections import defaultdict
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal, cast
@@ -17,12 +18,16 @@ from app.schemas.payment_plan import (
     DebtPreview,
     DebtSummary,
     DebtUpdate,
+    ExtraPaymentOutcome,
+    ExtraPaymentProjection,
     PayRequest,
     PlanCreate,
     PlanRead,
     PlanStats,
     PlanUpdate,
     RateChangeCreate,
+    RateOutcome,
+    RateProjection,
     ScheduleRow,
     UpcomingItem,
 )
@@ -142,7 +147,14 @@ def _current_rate(data: DebtData, today: date) -> int:
 
 
 def _build_rows(
-    plan: PaymentPlan, data: DebtData, payments: list[PlanPayment], today: date
+    plan: PaymentPlan,
+    data: DebtData,
+    payments: list[PlanPayment],
+    today: date,
+    *,
+    extras: Mapping[date, int] | None = None,
+    recalculate_after: Collection[date] = (),
+    hypothetical: amortisation.RateChange | None = None,
 ) -> list[amortisation.Row]:
     actuals = {
         payment.due_date: (
@@ -152,17 +164,24 @@ def _build_rows(
         )
         for payment in payments
     }
+    rate_changes = [
+        amortisation.RateChange(change.effective_date, change.rate_bp)
+        for change in data.changes
+        if hypothetical is None or change.effective_date != hypothetical.effective
+    ]
+    if hypothetical is not None:
+        rate_changes.append(hypothetical)
+        rate_changes.sort(key=lambda change: change.effective)
     return amortisation.build_schedule(
         principal_cents=data.terms.principal_cents,
         rate_bp=data.terms.rate_bp,
         term_months=data.terms.term_months,
         start_date=plan.start_date,
         mode=cast(amortisation.InstalmentMode, data.terms.instalment_mode),
-        rate_changes=[
-            amortisation.RateChange(change.effective_date, change.rate_bp)
-            for change in data.changes
-        ],
+        rate_changes=rate_changes,
         actuals=actuals,
+        extras=extras,
+        recalculate_after=recalculate_after,
         today=today,
     )
 
@@ -494,6 +513,187 @@ def amortisation_for(db: Session, plan: PaymentPlan, today: date) -> Amortisatio
     )
 
 
+# --- what-if: paying extra -------------------------------------------------
+
+
+def _outcome(
+    key: Literal["finish_sooner", "lower_instalment"],
+    title: str,
+    rows: list[amortisation.Row],
+    principal_cents: int,
+    baseline: amortisation.Summary,
+) -> ExtraPaymentOutcome:
+    summary = amortisation.summarise(rows, principal_cents)
+    # The instalment *after* the extra: the row carrying the extra still shows
+    # the old planned amount, so look at the first scheduled row without one.
+    after = [r for r in rows if r.status == "scheduled" and r.extra_cents == 0]
+    instalment = after[0].scheduled_cents if after else summary.instalment_cents
+    return ExtraPaymentOutcome(
+        key=key,
+        title=title,
+        payoff_date=summary.payoff_date,
+        payments_remaining=summary.payments_remaining,
+        instalment_cents=instalment,
+        interest_to_come_cents=summary.interest_to_come_cents,
+        interest_saved_cents=baseline.interest_to_come_cents
+        - summary.interest_to_come_cents,
+        months_saved=baseline.payments_remaining - summary.payments_remaining,
+        extra_paid_cents=sum(row.extra_cents for row in rows),
+    )
+
+
+def project_extra_payment(
+    db: Session,
+    plan: PaymentPlan,
+    today: date,
+    *,
+    extra_cents: int,
+    kind: Literal["once", "monthly"],
+    from_date: date | None,
+) -> ExtraPaymentProjection:
+    """What paying extra would do to the rest of the loan. Saves nothing.
+
+    The extra lands on still-scheduled due dates only: what is already paid,
+    skipped or missed is history. A one-off goes on the first such date on or
+    after `from_date` and gives two outcomes; a monthly extra goes on every one.
+    """
+    _require_debt(plan)
+    data = _debt_for(db, plan)
+    if data is None:
+        raise PlanRuleError(409, "This debt plan has no loan terms")
+    payments = list_payments(db, plan)
+    base_rows = _build_rows(plan, data, payments, today)
+    principal = data.terms.principal_cents
+    base = amortisation.summarise(base_rows, principal)
+
+    ahead = [
+        row.due_date
+        for row in base_rows
+        if row.status == "scheduled"
+        and (from_date is None or row.due_date >= from_date)
+    ]
+    if not ahead:
+        raise PlanRuleError(
+            409, "There are no payments left on or after that date to add extra to"
+        )
+
+    baseline = ExtraPaymentOutcome(
+        key="finish_sooner",
+        title="As planned",
+        payoff_date=base.payoff_date,
+        payments_remaining=base.payments_remaining,
+        instalment_cents=base.instalment_cents,
+        interest_to_come_cents=base.interest_to_come_cents,
+        interest_saved_cents=0,
+        months_saved=0,
+        extra_paid_cents=0,
+    )
+    assumptions = [
+        "Nothing is saved: this is only a what-if.",
+        "Your current rate and any rate changes you have entered stay as they are.",
+        "Interest is worked out monthly, the same way as your schedule.",
+    ]
+    outcomes: list[ExtraPaymentOutcome] = []
+    first = ahead[0]
+    if kind == "once":
+        assumptions.append("The extra is paid with the instalment due on that date.")
+        sooner = _build_rows(plan, data, payments, today, extras={first: extra_cents})
+        outcomes.append(
+            _outcome("finish_sooner", "Finish sooner", sooner, principal, base)
+        )
+        lower = _build_rows(
+            plan,
+            data,
+            payments,
+            today,
+            extras={first: extra_cents},
+            recalculate_after=[first],
+        )
+        outcomes.append(
+            _outcome("lower_instalment", "Lower instalment", lower, principal, base)
+        )
+    else:
+        assumptions.append("The extra is added to every instalment from that date.")
+        rows = _build_rows(
+            plan, data, payments, today, extras=dict.fromkeys(ahead, extra_cents)
+        )
+        outcomes.append(
+            _outcome("finish_sooner", "Finish sooner", rows, principal, base)
+        )
+
+    return ExtraPaymentProjection(
+        kind=kind,
+        extra_cents=extra_cents,
+        from_date=first,
+        baseline=baseline,
+        outcomes=outcomes,
+        assumptions=assumptions,
+    )
+
+
+def _rate_outcome(
+    rows: list[amortisation.Row], principal_cents: int, from_date: date
+) -> RateOutcome:
+    summary = amortisation.summarise(rows, principal_cents)
+    # The instalment that applies once the new rate is in force, not the next
+    # one due (which may come before the change).
+    after = [r for r in rows if r.status == "scheduled" and r.due_date >= from_date]
+    instalment = after[0].scheduled_cents if after else summary.instalment_cents
+    return RateOutcome(
+        payoff_date=summary.payoff_date,
+        payments_remaining=summary.payments_remaining,
+        instalment_cents=instalment,
+        interest_to_come_cents=summary.interest_to_come_cents,
+    )
+
+
+def project_rate(
+    db: Session, plan: PaymentPlan, today: date, *, rate_bp: int, from_date: date
+) -> RateProjection:
+    """What the rest of the loan looks like if the rate became `rate_bp` on
+    `from_date`. If a real change already starts that day, this replaces it for
+    the what-if only. Saves nothing."""
+    _require_debt(plan)
+    data = _debt_for(db, plan)
+    if data is None:
+        raise PlanRuleError(409, "This debt plan has no loan terms")
+    if from_date <= plan.start_date:
+        raise PlanRuleError(422, "A rate change must be dated after the first payment.")
+    payments = list_payments(db, plan)
+    principal = data.terms.principal_cents
+    base_rows = _build_rows(plan, data, payments, today)
+    new_rows = _build_rows(
+        plan,
+        data,
+        payments,
+        today,
+        hypothetical=amortisation.RateChange(from_date, rate_bp),
+    )
+    baseline = _rate_outcome(base_rows, principal, from_date)
+    scenario = _rate_outcome(new_rows, principal, from_date)
+    mode = cast(Literal["keep_end_date", "keep_instalment"], data.terms.instalment_mode)
+    if mode == "keep_end_date":
+        how = "The loan keeps its end date, so the instalment moves with the rate."
+    else:
+        how = "The instalment stays the same, so the end date moves with the rate."
+    return RateProjection(
+        rate_bp=rate_bp,
+        from_date=from_date,
+        instalment_mode=mode,
+        baseline=baseline,
+        scenario=scenario,
+        instalment_change_cents=scenario.instalment_cents - baseline.instalment_cents,
+        interest_change_cents=scenario.interest_to_come_cents
+        - baseline.interest_to_come_cents,
+        months_change=scenario.payments_remaining - baseline.payments_remaining,
+        assumptions=[
+            "Nothing is saved: this is only a what-if.",
+            how,
+            "Payments already made or skipped are not changed.",
+        ],
+    )
+
+
 # --- numbers for one plan --------------------------------------------------
 
 
@@ -761,4 +961,3 @@ def undo_skip(db: Session, plan: PaymentPlan, due_date: date) -> None:
         raise PlanRuleError(409, "That payment was paid, not skipped")
     db.delete(payment)
     db.flush()
-    

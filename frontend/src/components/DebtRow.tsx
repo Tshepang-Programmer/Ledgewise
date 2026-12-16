@@ -17,6 +17,7 @@ type DebtRowProps = {
   version: number;
   onEdit: (plan: PaymentPlan) => void;
   onRate: (plan: PaymentPlan) => void;
+  onExtra: (plan: PaymentPlan) => void;
   onDelete: (plan: PaymentPlan) => Promise<void>;
 };
 
@@ -26,6 +27,7 @@ export default function DebtRow({
   version,
   onEdit,
   onRate,
+  onExtra,
   onDelete,
 }: DebtRowProps) {
   const [showSchedule, setShowSchedule] = useState(false);
@@ -135,6 +137,15 @@ export default function DebtRow({
           <button className="tx-button tx-button-quiet" type="button" onClick={() => onRate(plan)}>
             Interest rate
           </button>
+          {!finished && (
+            <button
+              className="tx-button tx-button-quiet"
+              type="button"
+              onClick={() => onExtra(plan)}
+            >
+              Pay extra?
+            </button>
+          )}
           <button
             className="tx-button tx-button-quiet"
             type="button"

@@ -1,0 +1,109 @@
+/* frontend/src/components/ExtraPayment.css */
+
+.ep-kind {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  align-self: flex-start;
+}
+
+.ep-kind-btn {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.ep-kind-active {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.ep-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.ep-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+}
+
+.ep-card-muted {
+  box-shadow: none;
+  opacity: 0.85;
+}
+
+.ep-card-title {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.ep-badge {
+  margin: 0;
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+.ep-facts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.ep-facts dt {
+  color: var(--color-text-secondary);
+}
+
+.ep-facts dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ep-saving {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.ep-assumptions {
+  margin-top: 12px;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+
+.ep-preview {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-background-secondary);
+}
+
+.ep-preview-title {
+  margin: 0 0 8px;
+  font-size: 0.9375rem;
+}
+
+/* Costs less is good (green); costs more is bad (red). */
+.ep-less {
+  color: var(--color-success);
+}
+
+.ep-more {
+  color: var(--color-danger);
+}

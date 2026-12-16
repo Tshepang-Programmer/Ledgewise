@@ -231,3 +231,53 @@ class DebtPreview(BaseModel):
     instalment_cents: int
     total_interest_cents: int
     total_paid_cents: int
+
+
+class ExtraPaymentOutcome(BaseModel):
+    """One way a loan could play out. All savings are against today's schedule."""
+
+    key: Literal["finish_sooner", "lower_instalment"]
+    title: str
+    payoff_date: date | None
+    payments_remaining: int
+    instalment_cents: int
+    interest_to_come_cents: int
+    interest_saved_cents: int
+    months_saved: int
+    extra_paid_cents: int
+
+
+class ExtraPaymentProjection(BaseModel):
+    """Nothing here is saved: it is a what-if built from the current schedule."""
+
+    kind: Literal["once", "monthly"]
+    extra_cents: int
+    from_date: date
+    baseline: ExtraPaymentOutcome
+    outcomes: list[ExtraPaymentOutcome]
+    assumptions: list[str]
+
+
+class RateOutcome(BaseModel):
+    payoff_date: date | None
+    payments_remaining: int
+    instalment_cents: int
+    interest_to_come_cents: int
+
+
+class RateProjection(BaseModel):
+    """What a different interest rate would do. Nothing is saved.
+
+    The `*_change` fields are the new plan minus today's plan, so a positive
+    number means more (a higher instalment, more interest, a later finish).
+    """
+
+    rate_bp: int
+    from_date: date
+    instalment_mode: Literal["keep_end_date", "keep_instalment"]
+    baseline: RateOutcome
+    scenario: RateOutcome
+    instalment_change_cents: int
+    interest_change_cents: int
+    months_change: int
+    assumptions: list[str]

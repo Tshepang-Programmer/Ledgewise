@@ -9,10 +9,11 @@ import {
   type RateChange,
 } from "../api";
 import { errorMessage } from "../errors";
+import { MODE_TEXT } from "../loanModes";
 import { formatDate } from "../planDates";
 import { formatRate, parseRate } from "../rates";
 import { toDateInput } from "../transactionGroups";
-import { MODE_TEXT } from "../loanModes";
+import RatePreview from "./RatePreview";
 import "./Planner.css";
 import "./Transactions.css";
 
@@ -207,6 +208,7 @@ export default function RateDialog({ plan, onClose, onChanged }: RateDialogProps
               />
             </div>
           </div>
+          <RatePreview planId={plan.id} rateBp={parseRate(rate)} fromDate={effectiveDate} />
           {error && (
             <p className="tx-error" role="alert">
               {error}

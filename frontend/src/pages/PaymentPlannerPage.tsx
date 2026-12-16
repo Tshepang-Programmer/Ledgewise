@@ -21,6 +21,7 @@ import {
 } from "../api";
 import DebtDialog from "../components/DebtDialog";
 import DebtRow from "../components/DebtRow";
+import ExtraPaymentDialog from "../components/ExtraPaymentDialog";
 import DueRow from "../components/DueRow";
 import PayDialog, { type PayTarget } from "../components/PayDialog";
 import PlanDialog from "../components/PlanDialog";
@@ -55,6 +56,7 @@ export default function PaymentPlannerPage() {
   const [debtDialog, setDebtDialog] = useState<{ plan?: PaymentPlan } | null>(null);
   // Held as an id, so the dialog always shows the loan as it is after a change.
   const [ratePlanId, setRatePlanId] = useState<number | null>(null);
+  const [extraPlanId, setExtraPlanId] = useState<number | null>(null);
   const [payItem, setPayItem] = useState<PayTarget | null>(null);
   const [storedView, setPageView] = useLocalStorageState<PageView>("ledgewise.planner-view", "calendar");
   const pageView: PageView = storedView === "list" ? "list" : "calendar";
@@ -99,6 +101,7 @@ export default function PaymentPlannerPage() {
     [categories],
   );
   const ratePlan = plans.find((plan) => plan.id === ratePlanId) ?? null;
+  const extraPlan = plans.find((plan) => plan.id === extraPlanId) ?? null;
   const overdueCount = upcoming.filter((item) => item.status === "overdue").length;
 
   // After any change, reload plans and the due list together so the stats and
@@ -351,6 +354,7 @@ export default function PaymentPlannerPage() {
                   version={version}
                   onEdit={handleEdit}
                   onRate={(item) => setRatePlanId(item.id)}
+                  onExtra={(item) => setExtraPlanId(item.id)}
                   onDelete={handleDeletePlan}
                 />
               ) : (
@@ -393,6 +397,14 @@ export default function PaymentPlannerPage() {
           plan={ratePlan}
           onClose={() => setRatePlanId(null)}
           onChanged={refresh}
+        />
+      )}
+
+      {extraPlan && (
+        <ExtraPaymentDialog
+          key={extraPlan.id}
+          plan={extraPlan}
+          onClose={() => setExtraPlanId(null)}
         />
       )}
 

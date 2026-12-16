@@ -1,6 +1,6 @@
 # backend/app/routers/payment_plans.py
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from app.schemas.payment_plan import (
     DebtPlanCreate,
     DebtPreview,
     DebtUpdate,
+    ExtraPaymentProjection,
     PaymentRead,
     PayRequest,
     PlanCreate,
@@ -254,6 +255,27 @@ def amortisation(
     plan = get_owned_plan(db, current_user, plan_id)
     try:
         return plan_service.amortisation_for(db, plan, today)
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+
+
+@router.get(
+    "/{plan_id}/projections/extra-payment", response_model=ExtraPaymentProjection
+)
+def project_extra_payment(
+    plan_id: int,
+    extra_cents: Annotated[int, Query(gt=0, le=MAX_AMOUNT_CENTS)],
+    kind: Annotated[Literal["once", "monthly"], Query()] = "once",
+    from_date: Annotated[date | None, Query()] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> ExtraPaymentProjection:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        return plan_service.project_extra_payment(
+            db, plan, today, extra_cents=extra_cents, kind=kind, from_date=from_date
+        )
     except plan_service.PlanRuleError as exc:
         raise _rule_error(exc) from None
 
