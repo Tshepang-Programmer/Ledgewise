@@ -22,6 +22,7 @@ import {
 import DebtDialog from "../components/DebtDialog";
 import DebtRow from "../components/DebtRow";
 import ExtraPaymentDialog from "../components/ExtraPaymentDialog";
+import PriceDialog from "../components/PriceDialog";
 import DueRow from "../components/DueRow";
 import PayDialog, { type PayTarget } from "../components/PayDialog";
 import PlanDialog from "../components/PlanDialog";
@@ -57,6 +58,7 @@ export default function PaymentPlannerPage() {
   // Held as an id, so the dialog always shows the loan as it is after a change.
   const [ratePlanId, setRatePlanId] = useState<number | null>(null);
   const [extraPlanId, setExtraPlanId] = useState<number | null>(null);
+  const [pricePlanId, setPricePlanId] = useState<number | null>(null);
   const [payItem, setPayItem] = useState<PayTarget | null>(null);
   const [storedView, setPageView] = useLocalStorageState<PageView>("ledgewise.planner-view", "calendar");
   const pageView: PageView = storedView === "list" ? "list" : "calendar";
@@ -102,6 +104,7 @@ export default function PaymentPlannerPage() {
   );
   const ratePlan = plans.find((plan) => plan.id === ratePlanId) ?? null;
   const extraPlan = plans.find((plan) => plan.id === extraPlanId) ?? null;
+  const pricePlan = plans.find((plan) => plan.id === pricePlanId) ?? null;
   const overdueCount = upcoming.filter((item) => item.status === "overdue").length;
 
   // After any change, reload plans and the due list together so the stats and
@@ -363,6 +366,7 @@ export default function PaymentPlannerPage() {
                   plan={plan}
                   category={categoriesById.get(plan.category_id)}
                   onEdit={handleEdit}
+                  onPrice={(item) => setPricePlanId(item.id)}
                   onDelete={handleDeletePlan}
                 />
               ),
@@ -405,6 +409,14 @@ export default function PaymentPlannerPage() {
           key={extraPlan.id}
           plan={extraPlan}
           onClose={() => setExtraPlanId(null)}
+        />
+      )}
+
+      {pricePlan && (
+        <PriceDialog
+          key={pricePlan.id}
+          plan={pricePlan}
+          onClose={() => setPricePlanId(null)}
         />
       )}
 

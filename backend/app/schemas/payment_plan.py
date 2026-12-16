@@ -281,3 +281,17 @@ class RateProjection(BaseModel):
     interest_change_cents: int
     months_change: int
     assumptions: list[str]
+
+
+class PriceProjection(BaseModel):
+    """What a bill costs over the next 12 months at a new price. Nothing is saved."""
+
+    from_date: date
+    to_date: date
+    payments_in_window: int
+    current_amount_cents: int
+    new_amount_cents: int
+    current_total_cents: int
+    new_total_cents: int
+    extra_cost_cents: int  # new total minus current total; negative = a saving
+    assumptions: list[str]

@@ -11,10 +11,11 @@ type PlanRowProps = {
   plan: PaymentPlan;
   category: Category | undefined;
   onEdit: (plan: PaymentPlan) => void;
+  onPrice: (plan: PaymentPlan) => void;
   onDelete: (plan: PaymentPlan) => Promise<void>;
 };
 
-export default function PlanRow({ plan, category, onEdit, onDelete }: PlanRowProps) {
+export default function PlanRow({ plan, category, onEdit, onPrice, onDelete }: PlanRowProps) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,6 +64,9 @@ export default function PlanRow({ plan, category, onEdit, onDelete }: PlanRowPro
         </div>
       ) : (
         <div className="tx-actions">
+          <button className="tx-action" type="button" onClick={() => onPrice(plan)}>
+            Price change?
+          </button>
           <button className="tx-action" type="button" onClick={() => onEdit(plan)}>
             Edit
           </button>

@@ -2,6 +2,8 @@
 """The "what if I pay extra?" projection. Nothing is saved by it. "Today" is
 15 Dec 2026; the loan is R100 000 at 12% over 12 months from 1 Jan 2027."""
 
+from datetime import date
+
 from fastapi.testclient import TestClient
 
 PASSWORD = "longenough"
@@ -307,3 +309,142 @@ def test_rate_projection_bad_parameters_and_ownership(client: TestClient) -> Non
     assert project_rate(client, owner, plan["id"], rate_bp=20_000).status_code == 422
     assert project_rate(client, owner, plan["id"], rate_bp=-1).status_code == 422
     assert project_rate(client, other, plan["id"]).status_code == 404
+
+
+# --- bill price what-if ----------------------------------------------------
+
+
+def make_bill(client: TestClient, headers: dict[str, str], **overrides) -> dict:
+    category = client.post(
+        "/categories",
+        headers=headers,
+        json={"name": "Flat costs", "classification": "expense"},
+    ).json()["id"]
+    response = client.post(
+        "/payment-plans",
+        headers=headers,
+        json={
+            "name": "Internet",
+            "category_id": category,
+            "amount_cents": 90_000,
+            "frequency": "monthly",
+            "start_date": "2027-01-01",
+            **overrides,
+        },
+    )
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def project_price(client: TestClient, headers: dict[str, str], plan_id: int, **params):
+    return client.get(
+        f"/payment-plans/{plan_id}/projections/price",
+        headers=headers,
+        params={"new_amount_cents": 100_000, "from_date": "2027-01-01", **params},
+    )
+
+
+def test_price_projection_requires_login(client: TestClient) -> None:
+    response = client.get(
+        "/payment-plans/1/projections/price", params={"new_amount_cents": 100}
+    )
+
+    assert response.status_code == 401
+
+
+def test_a_monthly_bill_costs_twelve_times_the_difference(client: TestClient) -> None:
+    headers = auth_headers(client, "price1@example.com")
+    bill = make_bill(client, headers)
+
+    body = project_price(client, headers, bill["id"]).json()
+
+    assert body["payments_in_window"] == 12
+    assert body["from_date"] == "2027-01-01"
+    assert body["to_date"] == "2027-12-31"
+    assert body["current_total_cents"] == 1_080_000
+    assert body["new_total_cents"] == 1_200_000
+    assert body["extra_cost_cents"] == 120_000
+
+
+def test_a_cheaper_price_is_a_negative_extra_cost(client: TestClient) -> None:
+    headers = auth_headers(client, "price2@example.com")
+    bill = make_bill(client, headers)
+
+    body = project_price(client, headers, bill["id"], new_amount_cents=80_000).json()
+
+    assert body["extra_cost_cents"] == -120_000
+
+
+def test_a_yearly_bill_counts_once(client: TestClient) -> None:
+    headers = auth_headers(client, "price3@example.com")
+    bill = make_bill(client, headers, frequency="yearly")
+
+    body = project_price(client, headers, bill["id"]).json()
+
+    assert body["payments_in_window"] == 1
+    assert body["extra_cost_cents"] == 10_000
+
+
+def test_the_end_date_cuts_the_window_short(client: TestClient) -> None:
+    headers = auth_headers(client, "price4@example.com")
+    bill = make_bill(client, headers, end_date="2027-03-01")
+
+    body = project_price(client, headers, bill["id"]).json()
+
+    assert body["payments_in_window"] == 3
+    assert body["extra_cost_cents"] == 30_000
+
+
+def test_paid_payments_are_not_counted(client: TestClient) -> None:
+    headers = auth_headers(client, "price5@example.com")
+    bill = make_bill(client, headers, start_date="2026-12-01")
+    client.post(
+        f"/payment-plans/{bill['id']}/skips",
+        headers=headers,
+        json={"due_date": "2026-12-01"},
+    )
+
+    body = project_price(client, headers, bill["id"], from_date="2026-12-01").json()
+
+    assert body["payments_in_window"] == 11
+
+
+def test_price_projection_defaults_to_today(client: TestClient, today: date) -> None:
+    headers = auth_headers(client, "price6@example.com")
+    bill = make_bill(client, headers, start_date="2026-01-01")
+
+    response = client.get(
+        f"/payment-plans/{bill['id']}/projections/price",
+        headers=headers,
+        params={"new_amount_cents": 100_000},
+    )
+
+    assert response.json()["from_date"] == today.isoformat()
+
+
+def test_price_projection_saves_nothing(client: TestClient) -> None:
+    headers = auth_headers(client, "price7@example.com")
+    bill = make_bill(client, headers)
+
+    project_price(client, headers, bill["id"])
+
+    after = client.get(f"/payment-plans/{bill['id']}", headers=headers).json()
+    assert after["amount_cents"] == 90_000
+
+
+def test_a_loan_has_no_price_projection(client: TestClient) -> None:
+    headers = auth_headers(client, "price8@example.com")
+    plan = make_debt(client, headers)
+
+    assert project_price(client, headers, plan["id"]).status_code == 409
+
+
+def test_price_projection_bad_parameters_and_ownership(client: TestClient) -> None:
+    owner = auth_headers(client, "price9@example.com")
+    other = auth_headers(client, "price10@example.com")
+    bill = make_bill(client, owner)
+
+    assert (
+        project_price(client, owner, bill["id"], new_amount_cents=0).status_code == 422
+    )
+    assert project_price(client, other, bill["id"]).status_code == 404

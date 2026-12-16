@@ -25,6 +25,7 @@ from app.schemas.payment_plan import (
     PlanRead,
     PlanStats,
     PlanUpdate,
+    PriceProjection,
     RateChangeCreate,
     RateOutcome,
     RateProjection,
@@ -690,6 +691,49 @@ def project_rate(
             "Nothing is saved: this is only a what-if.",
             how,
             "Payments already made or skipped are not changed.",
+        ],
+    )
+
+
+def project_price(
+    db: Session,
+    plan: PaymentPlan,
+    today: date,
+    *,
+    new_amount_cents: int,
+    from_date: date | None,
+) -> PriceProjection:
+    """What this bill costs over the 12 months from `from_date` (default today)
+    at its current price and at `new_amount_cents`. Saves nothing."""
+    if plan.plan_type != "bill":
+        raise PlanRuleError(409, "A price change only applies to bills")
+    start = from_date or today
+    window_end = schedule.nth_occurrence(start, "yearly", 1) - timedelta(days=1)
+    settled = {payment.due_date for payment in list_payments(db, plan)}
+    dues = [
+        due
+        for due in schedule.occurrences(
+            plan.start_date, plan.frequency, window_end, plan.end_date
+        )
+        if due >= start and due not in settled
+    ]
+    count = len(dues)
+    current_total = plan.amount_cents * count
+    new_total = new_amount_cents * count
+    return PriceProjection(
+        from_date=start,
+        to_date=window_end,
+        payments_in_window=count,
+        current_amount_cents=plan.amount_cents,
+        new_amount_cents=new_amount_cents,
+        current_total_cents=current_total,
+        new_total_cents=new_total,
+        extra_cost_cents=new_total - current_total,
+        assumptions=[
+            "Nothing is saved: this is only a what-if.",
+            "Counts the payments due in these 12 months that are not already "
+            "paid or skipped.",
+            "The new price applies to every one of them.",
         ],
     )
 

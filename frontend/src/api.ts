@@ -261,6 +261,7 @@ export type PaymentPlan = {
 };
 
 export type PlanInput = {
+  plan_type?: "bill" | "investment"; // only sent when adding; defaults to a bill
   name: string;
   category_id: number;
   amount_cents: number;
@@ -547,5 +548,33 @@ export function projectRate(
 ): Promise<RateProjection> {
   return request<RateProjection>(
     `/payment-plans/${planId}/projections/rate?rate_bp=${rateBp}&from_date=${fromDate}`,
+  );
+}
+
+// frontend/src/api.ts  (APPEND everything below to the BOTTOM of api.ts. Keep the rest.)
+
+export type PriceProjection = {
+  from_date: string;
+  to_date: string;
+  payments_in_window: number;
+  current_amount_cents: number;
+  new_amount_cents: number;
+  current_total_cents: number;
+  new_total_cents: number;
+  extra_cost_cents: number; // negative means a saving
+  assumptions: string[];
+};
+
+// A what-if for a bill's price over the next 12 months: nothing is saved.
+// Leave fromDate empty to start today.
+export function projectPrice(
+  planId: number,
+  newAmountCents: number,
+  fromDate: string,
+): Promise<PriceProjection> {
+  const params = new URLSearchParams({ new_amount_cents: String(newAmountCents) });
+  if (fromDate) params.set("from_date", fromDate);
+  return request<PriceProjection>(
+    `/payment-plans/${planId}/projections/price?${params.toString()}`,
   );
 }

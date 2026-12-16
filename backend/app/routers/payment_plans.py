@@ -21,6 +21,7 @@ from app.schemas.payment_plan import (
     PlanCreate,
     PlanRead,
     PlanUpdate,
+    PriceProjection,
     RateChangeCreate,
     RateChangeRead,
     RateProjection,
@@ -276,6 +277,24 @@ def project_extra_payment(
     try:
         return plan_service.project_extra_payment(
             db, plan, today, extra_cents=extra_cents, kind=kind, from_date=from_date
+        )
+    except plan_service.PlanRuleError as exc:
+        raise _rule_error(exc) from None
+
+
+@router.get("/{plan_id}/projections/price", response_model=PriceProjection)
+def project_price(
+    plan_id: int,
+    new_amount_cents: Annotated[int, Query(gt=0, le=MAX_AMOUNT_CENTS)],
+    from_date: Annotated[date | None, Query()] = None,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    today: date = Depends(get_today),
+) -> PriceProjection:
+    plan = get_owned_plan(db, current_user, plan_id)
+    try:
+        return plan_service.project_price(
+            db, plan, today, new_amount_cents=new_amount_cents, from_date=from_date
         )
     except plan_service.PlanRuleError as exc:
         raise _rule_error(exc) from None
