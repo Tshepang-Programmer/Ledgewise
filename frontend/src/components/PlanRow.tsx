@@ -36,6 +36,7 @@ export default function PlanRow({ plan, category, onEdit, onPrice, onDelete }: P
       <div className="pp-main">
         <span className="pp-name">{plan.name}</span>
         <span className="pp-meta">
+          {plan.plan_type === "investment" ? "Investment · " : ""}
           {describeSchedule(plan)}
           {category ? ` · ${category.name}` : ""}
         </span>
@@ -44,7 +45,10 @@ export default function PlanRow({ plan, category, onEdit, onPrice, onDelete }: P
 
       {confirming ? (
         <div className="tx-confirm">
-          <p className="tx-confirm-text">Delete this bill? Payments already made stay in Transactions.</p>
+          <p className="tx-confirm-text">
+            Delete this {plan.plan_type === "investment" ? "investment" : "bill"}? Payments already
+            made stay in Transactions.
+          </p>
           <button
             className="tx-button tx-button-danger"
             type="button"
@@ -64,9 +68,11 @@ export default function PlanRow({ plan, category, onEdit, onPrice, onDelete }: P
         </div>
       ) : (
         <div className="tx-actions">
-          <button className="tx-action" type="button" onClick={() => onPrice(plan)}>
-            Price change?
-          </button>
+          {plan.plan_type === "bill" && (
+            <button className="tx-action" type="button" onClick={() => onPrice(plan)}>
+              Price change?
+            </button>
+          )}
           <button className="tx-action" type="button" onClick={() => onEdit(plan)}>
             Edit
           </button>
