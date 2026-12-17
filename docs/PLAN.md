@@ -18,6 +18,7 @@ Last updated 2026-12-12. Update the status table at the end of every phase or sl
 | 9 | Workspaces and organisations: memberships, roles, invitations | | |
 | 10 | Enterprise finance: departments, employee expenses, approvals | | |
 | 11 | Enterprise analytics and reporting | | |
+| 12 | create an andriod version of this app and send it to playstore |||
 
 Rough effort at about two hours a day: Phases 2 to 8 are around 35 sessions, with the Payment Planner the largest addition (roughly the size of Categories); Phases 9 to 11 are around 30 to 40 more. These are estimates, and frontend work tends to run over.
 

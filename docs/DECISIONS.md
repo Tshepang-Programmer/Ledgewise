@@ -188,3 +188,4 @@ Deletion stays archive-first: only an archived category with no children can be 
 
 - **Closes the open question from Phase 2:** a kept transaction has no category, so it is classified by its sign like any other. Debt and Investment categories get no special treatment. If the Payment Planner needs to remember the original section, add it then.
 - **Trade-off:** "keep" loses the link to the old category for good. Restoring an archived category beforehand is the way to avoid that, which is why only archived categories can be deleted.
+Ok
