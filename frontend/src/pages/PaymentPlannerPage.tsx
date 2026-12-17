@@ -53,14 +53,20 @@ export default function PaymentPlannerPage() {
   const [loadedKey, setLoadedKey] = useState("");
   const [failure, setFailure] = useState<Failure | null>(null);
 
-  const [planDialog, setPlanDialog] = useState<{ plan?: PaymentPlan } | null>(null);
+  const [planDialog, setPlanDialog] = useState<{
+    plan?: PaymentPlan;
+    kind?: NonNullable<PlanInput["plan_type"]>;
+  } | null>(null);
   const [debtDialog, setDebtDialog] = useState<{ plan?: PaymentPlan } | null>(null);
   // Held as an id, so the dialog always shows the loan as it is after a change.
   const [ratePlanId, setRatePlanId] = useState<number | null>(null);
   const [extraPlanId, setExtraPlanId] = useState<number | null>(null);
   const [pricePlanId, setPricePlanId] = useState<number | null>(null);
   const [payItem, setPayItem] = useState<PayTarget | null>(null);
-  const [storedView, setPageView] = useLocalStorageState<PageView>("ledgewise.planner-view", "calendar");
+  const [storedView, setPageView] = useLocalStorageState<PageView>(
+    "ledgewise.planner-view",
+    "calendar",
+  );
   const pageView: PageView = storedView === "list" ? "list" : "calendar";
   // Goes up after every change so the calendar reloads its own data.
   const [version, setVersion] = useState(0);
@@ -119,11 +125,13 @@ export default function PaymentPlannerPage() {
   async function handleSavePlan(changes: Partial<PlanInput>) {
     if (planDialog?.plan) {
       await updatePlan(planDialog.plan.id, changes);
-      setNotice({ text: "Bill updated." });
+      setNotice({
+        text: planDialog.plan.plan_type === "investment" ? "Investment updated." : "Bill updated.",
+      });
     } else {
       // Adding sends every field, so the changes object is complete here.
       await createPlan(changes as PlanInput);
-      setNotice({ text: "Bill added." });
+      setNotice({ text: changes.plan_type === "investment" ? "Investment added." : "Bill added." });
     }
     await refresh();
   }
@@ -206,7 +214,7 @@ export default function PaymentPlannerPage() {
         <div>
           <h1 className="planner-title">Payment planner</h1>
           <p className="planner-description">
-            Bills that repeat, what is due next, and what you have paid.
+            Bills, loans and investments that repeat, what is due next, and what you have paid.
           </p>
         </div>
         <div className="planner-header-actions">
@@ -219,6 +227,13 @@ export default function PaymentPlannerPage() {
             onClick={() => setDebtDialog({})}
           >
             + Add loan
+          </button>
+          <button
+            className="tx-button tx-button-quiet"
+            type="button"
+            onClick={() => setPlanDialog({ kind: "investment" })}
+          >
+            + Add investment
           </button>
         </div>
       </header>
@@ -274,7 +289,7 @@ export default function PaymentPlannerPage() {
 
       {ready && plans.length === 0 && (
         <div className="planner-empty">
-          <p className="planner-empty-title">No bills or loans yet</p>
+          <p className="planner-empty-title">Nothing planned yet</p>
           <p className="planner-empty-text">
             Add rent, insurance or anything else that repeats, or a loan you are paying off, and it
             will show up here when it is due.
@@ -289,6 +304,13 @@ export default function PaymentPlannerPage() {
               onClick={() => setDebtDialog({})}
             >
               + Add loan
+            </button>
+            <button
+              className="tx-button tx-button-quiet"
+              type="button"
+              onClick={() => setPlanDialog({ kind: "investment" })}
+            >
+              + Add investment
             </button>
           </div>
         </div>
@@ -345,7 +367,7 @@ export default function PaymentPlannerPage() {
       {ready && plans.length > 0 && (
         <section className="planner-section" aria-labelledby="bills-heading">
           <h2 className="planner-section-heading" id="bills-heading">
-            Your bills and loans
+            Your bills, loans and investments
           </h2>
           <div className="pp-list">
             {plans.map((plan) =>
@@ -377,8 +399,15 @@ export default function PaymentPlannerPage() {
 
       {planDialog && (
         <PlanDialog
-          key={planDialog.plan?.id ?? "new"}
+          key={planDialog.plan?.id ?? `new-${planDialog.kind ?? "bill"}`}
           plan={planDialog.plan}
+          kind={
+            planDialog.plan
+              ? planDialog.plan.plan_type === "investment"
+                ? "investment"
+                : "bill"
+              : (planDialog.kind ?? "bill")
+          }
           categories={categories}
           onClose={() => setPlanDialog(null)}
           onSave={handleSavePlan}
@@ -413,11 +442,7 @@ export default function PaymentPlannerPage() {
       )}
 
       {pricePlan && (
-        <PriceDialog
-          key={pricePlan.id}
-          plan={pricePlan}
-          onClose={() => setPricePlanId(null)}
-        />
+        <PriceDialog key={pricePlan.id} plan={pricePlan} onClose={() => setPricePlanId(null)} />
       )}
 
       {payItem && (

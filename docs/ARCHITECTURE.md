@@ -145,3 +145,11 @@ Update `PLAN.md` for status, `DECISIONS.md` if a choice was made, and this file 
 - The token lives in `localStorage` and there are no refresh tokens (D5). Hardening, Phase 7.
 - Pressing Escape while the account menu is open inside the mobile drawer closes both the menu and the drawer.
 - No global handling of a token that expires mid-session. Pages now make data requests, so an expired token shows an error on the Categories page instead of redirecting to login. Fix in Phase 7, or sooner if it annoys.
+
+## Payment planner (Phase 4)
+- Tables: `payment_plans`, `plan_payments`, `debt_terms`, `debt_rate_changes`.
+- Backend: `services/schedule.py` (due-date rules), `services/amortisation.py` (loan maths), `services/payment_plans.py` (Timeline, stats, pay/skip, projections), `routers/payment_plans.py`.
+- Route order matters: fixed paths (`/upcoming`, `/calendar`, `/debt-preview`, `/debts`) are declared before `/{plan_id}`.
+- Projections (read-only, nothing saved): extra payment and rate what-ifs for loans, price what-if for bills; all under `/payment-plans/{id}/projections/...`.
+- Frontend: `PaymentPlannerPage` owns the data. Calendar views (day, week, month, year), `PlanDialog`, `DebtDialog`, `RateDialog`, `PayDialog`, `ExtraPaymentDialog`, `RatePreview` (inside `RateDialog`), `PriceDialog`, `AmortisationTable`.
+ 

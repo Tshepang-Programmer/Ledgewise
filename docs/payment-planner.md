@@ -78,3 +78,14 @@ Estimates only. Every result lists its assumptions (rate, compounding, fees igno
 - How Debt and Investment transactions are classified when kept after their category is deleted (Phase 3, D13).
 - Whether bills should appear on the Dashboard as an "upcoming payments" summary (decide when building the dashboard).
 - Whether budgets (Phase 5) count planned bills ahead of time.
+
+## Built in Phase 4
+Bills and investment contributions; pay and skip; unskip; calendar with four views; loans with an amortisation schedule, rate changes and two repayment modes; loan preview; what-ifs for extra payments, a new rate and a new bill price.
+ 
+## Not built (moved to later phases or the backlog)
+- Per-plan payment history view
+- Undoing a paid payment; editing a recorded payment
+- Investment growth projections
+- Dashboard (Phase 6, D47). Budget handling of planned bills is built in Phase 5 (D45).
+- How kept Debt/Investment transactions are classified when their category is deleted
+ 

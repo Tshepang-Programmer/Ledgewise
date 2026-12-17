@@ -9,15 +9,19 @@ import { FREQUENCIES, FREQUENCY_LABELS } from "../planDates";
 import { toDateInput } from "../transactionGroups";
 import "./Transactions.css";
 
+type PlanKind = "bill" | "investment";
+
 type PlanDialogProps = {
   // Present when editing; absent when adding.
   plan?: PaymentPlan;
+  // A bill or an investment contribution. Fixed once the plan exists.
+  kind: PlanKind;
   categories: Category[];
   onClose: () => void;
   onSave: (changes: Partial<PlanInput>) => Promise<void>;
 };
 
-export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDialogProps) {
+export default function PlanDialog({ plan, kind, categories, onClose, onSave }: PlanDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const baseId = useId();
 
@@ -49,7 +53,9 @@ export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDi
 
     const trimmed = name.trim();
     if (!trimmed) {
-      setError("Enter a name, like Rent.");
+      setError(
+        kind === "investment" ? "Enter a name, like Tax-free savings." : "Enter a name, like Rent.",
+      );
       return;
     }
     const cents = parseRand(amount);
@@ -58,7 +64,7 @@ export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDi
       return;
     }
     if (categoryId === null) {
-      setError("Choose a category. Paying the bill records it there.");
+      setError("Choose a category. Paying it records it there.");
       return;
     }
     if (!startDate) {
@@ -72,6 +78,7 @@ export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDi
 
     const newEnd = endDate === "" ? null : endDate;
     const changes: Partial<PlanInput> = {};
+    if (!plan) changes.plan_type = kind;
     if (!plan || trimmed !== plan.name) changes.name = trimmed;
     if (!plan || cents !== plan.amount_cents) changes.amount_cents = cents;
     if (!plan || frequency !== plan.frequency) changes.frequency = frequency;
@@ -95,12 +102,12 @@ export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDi
     }
   }
 
-  // A bill is money out, so only Expenses categories are offered. An archived
-  // one stays in the list only if this plan already uses it.
+  // A bill comes from Expenses and an investment from Investments. An archived
+  // category stays in the list only if this plan already uses it.
   const groups = groupCategoryOptions(
     categories,
     (category) =>
-      category.classification === "expense" &&
+      category.classification === (kind === "investment" ? "investment" : "expense") &&
       (!category.is_archived || category.id === plan?.category_id),
   );
   const options = groups.flatMap((group) => group.options);
@@ -115,7 +122,8 @@ export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDi
     >
       <form className="tx-dialog-body" onSubmit={handleSubmit}>
         <h2 className="tx-dialog-title" id={`${baseId}-title`}>
-          {plan ? "Edit bill" : "Add bill"}
+          {plan ? "Edit " : "Add "}
+          {kind === "investment" ? "investment" : "bill"}
         </h2>
 
         <div className="tx-field">
@@ -126,7 +134,7 @@ export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDi
             id={`${baseId}-name`}
             className="tx-input"
             maxLength={100}
-            placeholder="Rent"
+            placeholder={kind === "investment" ? "Tax-free savings" : "Rent"}
             value={name}
             disabled={busy}
             onChange={(event) => setName(event.target.value)}
@@ -204,7 +212,8 @@ export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDi
           </label>
           {options.length === 0 ? (
             <p className="pp-hint">
-              You have no Expenses categories yet. Add one on the Categories page first.
+              You have no {kind === "investment" ? "Investments" : "Expenses"} categories yet. Add
+              one on the Categories page first.
             </p>
           ) : (
             <select
@@ -237,7 +246,7 @@ export default function PlanDialog({ plan, categories, onClose, onSave }: PlanDi
             Cancel
           </button>
           <button className="tx-button" type="submit" disabled={busy}>
-            {busy ? "Saving…" : plan ? "Save changes" : "Add bill"}
+            {busy ? "Saving…" : plan ? "Save changes" : `Add ${kind}`}
           </button>
         </div>
       </form>

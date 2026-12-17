@@ -188,4 +188,51 @@ Deletion stays archive-first: only an archived category with no children can be 
 
 - **Closes the open question from Phase 2:** a kept transaction has no category, so it is classified by its sign like any other. Debt and Investment categories get no special treatment. If the Payment Planner needs to remember the original section, add it then.
 - **Trade-off:** "keep" loses the link to the old category for good. Restoring an archived category beforehand is the way to avoid that, which is why only archived categories can be deleted.
-Ok
+
+### D32. A plan stores its rule, not its dates (D19 in practice)
+Only paid and skipped payments are rows. Upcoming, overdue and calendar items are computed from the rule and "today" (Africa/Johannesburg, fixed UTC+2). Trade-off: every view recomputes; in return there is nothing to keep in sync when a plan is edited.
+
+### D33. Bills and loans share one table; loan terms live beside it
+`payment_plans` holds both (`plan_type` bill or debt). Loan-only data is in `debt_terms` (one row per plan) and `debt_rate_changes`. Trade-off: one join for loans, but bills stay simple and the calendar, pay and skip code is shared.
+
+### D34. A Timeline hides the difference between bills and loans
+The service builds a `Timeline` (end date, amount per due date, schedule rows). Bills are flat; loans take both from the amortisation schedule. Upcoming, calendar, pay defaults, due-date checks and stats all read the Timeline.
+
+### D35. Loan maths is a pure module
+`services/amortisation.py` has no database and no clock. Monthly compounding, `Decimal`, round half up per period, rates in basis points. Test vectors: R1,000,000 at 11.75% over 240 months = R10,837.07; R100,000 at 12% over 12 months = R8,884.88. Rounding is absorbed by a payment only within a small tolerance (R0.10 per month of term), so a skipped month can never be hidden by the last payment. A schedule stops if the balance passes 100x the principal (the loan is never repaid).
+
+### D36. Loan terms lock once a payment or skip exists
+Principal, rate and term can only be edited before any payment or skip (409 afterwards). The repayment mode can always change. A rate change must be dated after the first payment. Trade-off: less flexible, but the history can never disagree with the schedule.
+
+### D37. A category in use by a plan cannot be deleted
+`ON DELETE RESTRICT` plus a friendly 409. Deleting a plan keeps the transactions it created.
+
+### D38. What-if projections are read-only
+`GET /payment-plans/{id}/projections/extra-payment` rebuilds the schedule with extra payments added and returns the outcome next to the real schedule. It saves nothing. A one-off lump sum gives two outcomes (finish sooner, or a lower instalment with the same end date); a monthly extra gives one. Extras only land on still-scheduled dates.
+
+### D39. The rate what-if replaces a real change on the same day
+`GET /payment-plans/{id}/projections/rate` rebuilds the schedule with one hypothetical rate change. If a real change already starts that day it is swapped out for the what-if only. The instalment shown is the first one on or after the change date (not the next one due, which may come before it).
+
+### D40. The price what-if is for bills only, over 12 months
+`GET /payment-plans/{id}/projections/price` counts the due dates in the 12 months from a chosen date (default today) that are not already paid or skipped, at the current and the new price. A loan's cost comes from its schedule, so loans return 409.
+
+### D41. An investment contribution is a bill-like plan in the Investments section
+`plan_type="investment"`, created through the normal plan endpoint (loans keep their own). Its category must be an active Investments category. Paying it records a negative transaction (money out, D15). No new tables. Growth projections stay out of scope.
+
+### D42. Budgets are monthly, with no rollover
+`budgets.period` exists (only `monthly` for now) so weekly or yearly can be added later. Unused budget does not carry into the next month. Rollover can be layered on later without changing stored data.
+
+### D43. Spent is computed, never stored
+Spent for a category and month is the sum of that month's transactions for the category and its subcategories (the same lookup the transaction filters use), computed in SQL. It is net: a refund reduces it. Month boundaries are in Africa/Johannesburg time. Trade-off: every read aggregates; in return nothing can drift out of step with the transactions.
+
+### D44. One standing limit per category; parent and child limits are independent
+A partial unique index allows one live budget per user and category. A parent's spent includes its children, and child limits are not forced to add up to the parent's. Only Expenses, Debt and Investments categories can have a budget (planned payments land in the last two). Income gets no budget for now.
+
+### D45. Planned is separate from spent
+Planned is the sum of unpaid, unskipped due dates in the month for plans in the budget's category, read from the existing Timeline (D34). Remaining = limit - spent - planned. In a past month, planned items are overdue and the screen says so. Paid plans already count in spent because paying creates a transaction (D15).
+
+### D46. Savings contributions are not transactions
+`savings_contributions` is its own table. Moving your own money into savings is not spending, so it never touches budgets or expense totals. A negative contribution is a withdrawal. Trade-off: two places record money movement; a link to transactions can be added in Phase 6 if wanted.
+
+### D47. The dashboard stays in Phase 6
+It is better built once analytics exist. A small version can be pulled into 5.3 if wanted.
