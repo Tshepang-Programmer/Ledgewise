@@ -230,16 +230,25 @@ def _timeline_for(db: Session, plan: PaymentPlan, today: date) -> Timeline:
 
 # --- the category rule -----------------------------------------------------
 
-_SECTION_FOR_TYPE = {"bill": Classification.EXPENSE, "debt": Classification.DEBT}
-_SECTION_NAME = {"bill": "Expenses", "debt": "Debt"}
-_PLAN_WORD = {"bill": "A bill", "debt": "A debt plan"}
+_SECTION_FOR_TYPE = {
+    "bill": Classification.EXPENSE,
+    "debt": Classification.DEBT,
+    "investment": Classification.INVESTMENT,
+}
+_SECTION_NAME = {"bill": "Expenses", "debt": "Debt", "investment": "Investments"}
+_PLAN_WORD = {
+    "bill": "A bill",
+    "debt": "A debt plan",
+    "investment": "An investment plan",
+}
 
 
 def _check_plan_category(
     db: Session, user_id: int, category_id: int, plan_type: str
 ) -> None:
     """A plan pays into an active category of the user's own, from the section
-    that matches its type: Expenses for a bill, Debt for a debt plan."""
+    that matches its type: Expenses for a bill, Debt for a debt plan, Investments
+    for an investment plan."""
     category = get_category(db, user_id, category_id)
     if category is None:
         raise PlanRuleError(404, "Category not found")
@@ -259,11 +268,11 @@ def _check_plan_category(
 
 
 def create_plan(db: Session, user_id: int, payload: PlanCreate) -> PaymentPlan:
-    _check_plan_category(db, user_id, payload.category_id, "bill")
+    _check_plan_category(db, user_id, payload.category_id, payload.plan_type)
     plan = PaymentPlan(
         user_id=user_id,
         category_id=payload.category_id,
-        plan_type="bill",
+        plan_type=payload.plan_type,
         name=payload.name,
         amount_cents=payload.amount_cents,
         frequency=payload.frequency,

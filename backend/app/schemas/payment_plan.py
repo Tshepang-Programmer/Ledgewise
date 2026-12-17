@@ -16,6 +16,8 @@ PlanAmount = Annotated[int, Field(gt=0, le=MAX_AMOUNT_CENTS)]
 
 
 class PlanCreate(BaseModel):
+    # Loans are made through /payment-plans/debts, so only these two are allowed here.
+    plan_type: Literal["bill", "investment"] = "bill"
     name: PlanName
     category_id: int
     amount_cents: PlanAmount
